@@ -11,14 +11,15 @@ up the first and writes the second into your Xcode project on every build, so bo
 
 | Tool | Minimum |
 |---|---|
-| Xcode | 27.2 (Swift 6.4) |
+| Xcode | 26 (N-1); 27.2 (Swift 6.4) recommended |
 | Kotlin | 2.4.20 |
 | JDK | 17 |
 | Gradle project | Kotlin Multiplatform with at least one Apple framework binary |
 | Deployment target | iOS 17, macOS 14, tvOS 17, watchOS 10 |
 
-Xcode 27.2 is needed to build because the renderer references the newest SwiftUI APIs behind `#available` checks. It
-does not raise your deployment target.
+Build with Xcode 27.2 to get every API. Xcode 26 (the previous major) still compiles the renderer: the APIs of the 27
+SDKs sit behind `#if compiler(>=6.4)` and render nothing there. Newer APIs are also behind `#available` checks, so the
+Xcode version does not raise your deployment target.
 
 ## Gradle setup
 

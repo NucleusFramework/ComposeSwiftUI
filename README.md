@@ -42,13 +42,14 @@ integration, previews, performance and troubleshooting. Its Kotlin examples are 
 
 | Tool | Minimum |
 |---|---|
-| Xcode | 27.2 (Swift 6.4) |
+| Xcode | 26 (N-1); 27.2 (Swift 6.4) recommended |
 | Kotlin | 2.4.20 |
 | JDK | 17 |
 | Deployment target | iOS 17, macOS 14, tvOS 17, watchOS 10 |
 
-Xcode 27.2 is needed to build, because the Swift renderer calls the newest SwiftUI APIs behind `#available` checks.
-Apps still run on the older OS versions above.
+Build with Xcode 27.2 to get every API. Xcode 26 still compiles the renderer: the APIs of the 27 SDKs sit behind
+`#if compiler(>=6.4)` and render nothing there (see [Versioning](docs/VERSIONING.md)). Newer APIs are also behind
+`#available` checks, so apps still run on the older OS versions above.
 
 ## Quick start
 
