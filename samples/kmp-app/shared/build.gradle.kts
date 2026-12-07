@@ -1,5 +1,5 @@
 plugins {
-    kotlin("multiplatform") version "2.4.20"
+    kotlin("multiplatform") version "2.5.0"
     // Compose SwiftUI: adds the library, the Compose compiler and the framework export, and writes the Swift
     // renderer into iosApp/ComposeSwiftUI on every Xcode build.
     id("dev.nucleusframework.compose-swiftui")
@@ -21,7 +21,7 @@ kotlin {
             implementation("org.jetbrains.compose.components:components-resources:1.13.0")
         }
         iosMain.dependencies {
-            implementation("androidx.navigation3:navigation3-runtime:1.3.0-alpha04")
+            implementation("androidx.navigation3:navigation3-runtime:1.3.0-alpha06")
             implementation("org.jetbrains.compose.foundation:foundation:1.13.0")
         }
     }
