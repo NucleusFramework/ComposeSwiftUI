@@ -290,9 +290,9 @@ the Swift renderer imports a single module name:
 
 ```kts
 plugins {
-    kotlin("multiplatform") version "2.4.20"
-    kotlin("plugin.compose") version "2.4.20"
-    id("dev.nucleusframework.compose-swiftui") version "1.0.0"
+    kotlin("multiplatform") version "2.5.0"
+    kotlin("plugin.compose") version "2.5.0"
+    id("dev.nucleusframework.compose-swiftui") version "1.1.0"
 }
 
 kotlin {

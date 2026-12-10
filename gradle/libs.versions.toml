@@ -1,9 +1,9 @@
 [versions]
 kotlin = "2.5.0"
-composeRuntime = "1.11.4"
+composeRuntime = "1.13.1"
 coroutines = "1.11.0"
-lifecycle = "2.11.0"
-savedstate = "1.4.0"
+lifecycle = "2.11.1"
+savedstate = "1.5.0"
 vanniktechMavenPublish = "0.37.0"
 pluginPublish = "2.2.1"
 cyclonedx = "3.6.1"

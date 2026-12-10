@@ -1,5 +1,14 @@
 # Changelog
 
+## 1.1.0
+
+### Changed
+
+- Dependencies updated: Kotlin 2.5.0 (was 2.4.20), Compose runtime 1.13.1 (was 1.11.4), kotlinx.coroutines 1.11.0
+  (was 1.10.2), AndroidX Lifecycle 2.11.1 (was 2.11.0), SavedState 1.5.0 (was 1.4.0). Projects using the library need
+  Kotlin 2.5.0 or newer.
+- Build: Gradle 9.9.3; samples and e2e on Compose Multiplatform 1.13.0; GitHub Actions updated.
+
 ## 1.0.0
 
 First major stable release! From 1.0.0, Compose SwiftUI strictly follows [Semantic Versioning](docs/VERSIONING.md).

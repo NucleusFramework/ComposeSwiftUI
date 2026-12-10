@@ -411,7 +411,7 @@ Swift code needs its classes too:
 plugins {
     kotlin("multiplatform")
     kotlin("plugin.compose")
-    id("dev.nucleusframework.compose-swiftui") version "1.0.0"
+    id("dev.nucleusframework.compose-swiftui") version "1.1.0"
 }
 
 kotlin {

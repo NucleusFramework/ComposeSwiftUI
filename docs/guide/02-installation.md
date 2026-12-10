@@ -12,7 +12,7 @@ up the first and writes the second into your Xcode project on every build, so bo
 | Tool | Minimum |
 |---|---|
 | Xcode | 26 (N-1); 27.2 (Swift 6.4) recommended |
-| Kotlin | 2.4.20 |
+| Kotlin | 2.5.0 |
 | JDK | 17 |
 | Gradle project | Kotlin Multiplatform with at least one Apple framework binary |
 | Deployment target | iOS 17, macOS 14, tvOS 17, watchOS 10 |
@@ -47,8 +47,8 @@ Apply the plugin in the shared module and declare framework binaries for the App
 ```kts
 // shared/build.gradle.kts
 plugins {
-    kotlin("multiplatform") version "2.4.20"
-    id("dev.nucleusframework.compose-swiftui") version "1.0.0"
+    kotlin("multiplatform") version "2.5.0"
+    id("dev.nucleusframework.compose-swiftui") version "1.1.0"
 }
 
 kotlin {
@@ -125,7 +125,7 @@ composeSwiftUI {
     frameworkName = "Shared"
     // Library version added to commonMain (appleMain when the module also has non-Apple targets).
     // Default: the plugin version. Keep them equal.
-    libraryVersion = "1.0.0"
+    libraryVersion = "1.1.0"
     // Integration files written to ComposeSwiftUIIntegrations, by name without .swift. Default: all of them.
     // When set, ComposeGenerated.setUp() registers them: no register…() call to write.
     integrations.set(listOf("MapKit", "Charts", "StoreKit"))

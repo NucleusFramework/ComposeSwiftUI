@@ -43,7 +43,7 @@ integration, previews, performance and troubleshooting. Its Kotlin examples are 
 | Tool | Minimum |
 |---|---|
 | Xcode | 26 (N-1); 27.2 (Swift 6.4) recommended |
-| Kotlin | 2.4.20 |
+| Kotlin | 2.5.0 |
 | JDK | 17 |
 | Deployment target | iOS 17, macOS 14, tvOS 17, watchOS 10 |
 
@@ -58,7 +58,7 @@ Build with Xcode 27.2 to get every API. Xcode 26 still compiles the renderer: th
    ```kotlin
    plugins {
        kotlin("multiplatform")
-       id("dev.nucleusframework.compose-swiftui") version "1.0.0"
+       id("dev.nucleusframework.compose-swiftui") version "1.1.0"
    }
 
    kotlin {
