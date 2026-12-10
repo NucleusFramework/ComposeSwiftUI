@@ -37,16 +37,16 @@ next major version.
 
 | Compose SwiftUI | Kotlin | Compose runtime | AndroidX Lifecycle | Xcode (build) | Minimum OS |
 |---|---|---|---|---|---|
-| 1.1.x | 2.5.0 | 1.13.1 | 2.11.1 | 27.x (N), 26.x (N-1) | iOS 17, macOS 14, tvOS 17, watchOS 10 |
+| 1.1.x | 2.5.0 | 1.13.1 | 2.11.1 | 27.x | iOS 17, macOS 14, tvOS 17, watchOS 10 |
 | 1.0.x | 2.4.20 | 1.11.4 | 2.11.0 | 27.x (N), 26.x (N-1) | iOS 17, macOS 14, tvOS 17, watchOS 10 |
 | 0.10.x | 2.4.20 | 1.11.4 | 2.11.0 | 27.x (N), 26.x (N-1) | iOS 17, macOS 14, tvOS 17, watchOS 10 |
 | 0.9.x | 2.4.20 | 1.10.4 | 2.10.0 | 27.2 | iOS 17, macOS 14, tvOS 17, watchOS 10 |
 
 - **Kotlin:** the version the library is built with. A newer Kotlin patch release works; a newer minor release works
   once the Compose compiler of that version supports the Compose runtime above.
-- **Xcode:** the renderer is built with the newest Xcode (N) and still compiles with the previous major (N-1): the
-  APIs of the newest SDKs sit behind `#if compiler(>=…)` and render nothing with N-1 (`scripts/check_n1.py` checks it
-  on every pull request).
+- **Xcode:** the renderer is built with the newest Xcode (N). Up to 1.0.x it also compiled with the previous major
+  (N-1); from 1.1.0, Kotlin 2.5 needs the Xcode 27 SDKs to link (its Kotlin/Native platform libraries reference
+  symbols missing from the Xcode 26 SDKs), so Xcode 26 is no longer supported.
 - **Targets:** `iosArm64`, `iosSimulatorArm64`, `macosArm64`, `tvosArm64`, `tvosSimulatorArm64`, `watchosArm64`,
   `watchosDeviceArm64`, `watchosSimulatorArm64`. Intel targets (`iosX64`, `macosX64`) were dropped in 0.10.0, with the
   Compose runtime and AndroidX Lifecycle.

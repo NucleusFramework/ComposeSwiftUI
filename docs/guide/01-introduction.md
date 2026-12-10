@@ -82,8 +82,7 @@ the native UI:
 | tvOS | 17 | `tvosArm64`, `tvosSimulatorArm64` |
 | watchOS | 10 | `watchosArm64`, `watchosDeviceArm64`, `watchosSimulatorArm64` |
 
-Building works with Xcode 27.2 (Swift 6.4) and with the previous major, Xcode 26, where the APIs of the 27 SDKs render
-nothing. The renderer calls the newest SwiftUI APIs behind `#available` checks. The app still runs on the minimum OS versions above: an API newer than the device's OS is skipped at run time
+Building requires Xcode 27 (27.2, Swift 6.4, recommended). The renderer calls the newest SwiftUI APIs behind `#available` checks. The app still runs on the minimum OS versions above: an API newer than the device's OS is skipped at run time
 (a modifier does nothing, a view renders as an empty view). The KDoc of each generated function states its
 availability per platform.
 

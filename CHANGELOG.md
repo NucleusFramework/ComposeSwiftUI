@@ -7,6 +7,9 @@
 - Dependencies updated: Kotlin 2.5.0 (was 2.4.20), Compose runtime 1.13.1 (was 1.11.4), kotlinx.coroutines 1.11.0
   (was 1.10.2), AndroidX Lifecycle 2.11.1 (was 2.11.0), SavedState 1.5.0 (was 1.4.0). Projects using the library need
   Kotlin 2.5.0 or newer.
+- **Xcode 27 is now required.** Xcode 26 (N-1) is no longer supported: Kotlin 2.5's Kotlin/Native platform libraries
+  reference symbols missing from the Xcode 26 SDKs (e.g. `CGPDFContextBeginNonStructuralMarkedContentSequence`), so
+  debug builds fail to link with it.
 - Build: Gradle 9.9.3; samples and e2e on Compose Multiplatform 1.13.0; GitHub Actions updated.
 
 ## 1.0.0

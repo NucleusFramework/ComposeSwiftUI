@@ -42,14 +42,14 @@ integration, previews, performance and troubleshooting. Its Kotlin examples are 
 
 | Tool | Minimum |
 |---|---|
-| Xcode | 26 (N-1); 27.2 (Swift 6.4) recommended |
+| Xcode | 27 (27.2, Swift 6.4, recommended) |
 | Kotlin | 2.5.0 |
 | JDK | 17 |
 | Deployment target | iOS 17, macOS 14, tvOS 17, watchOS 10 |
 
-Build with Xcode 27.2 to get every API. Xcode 26 still compiles the renderer: the APIs of the 27 SDKs sit behind
-`#if compiler(>=6.4)` and render nothing there (see [Versioning](docs/VERSIONING.md)). Newer APIs are also behind
-`#available` checks, so apps still run on the older OS versions above.
+Xcode 26 is no longer supported from 1.1.0: Kotlin 2.5's Kotlin/Native platform libraries link against the Xcode 27
+SDKs (see [Versioning](docs/VERSIONING.md)). Newer APIs are behind `#available` checks, so apps still run on the older
+OS versions above.
 
 ## Quick start
 
