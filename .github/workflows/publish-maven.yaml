@@ -17,8 +17,8 @@ permissions:
 
 jobs:
   publish:
-    # Apple targets can only be compiled on macOS. Intel, because hosted arm64 macOS runners can stay unavailable for hours.
-    runs-on: macos-15-intel
+    # Apple targets can only be compiled on macOS, and Kotlin/Native 2.5+ no longer supports Intel hosts.
+    runs-on: macos-15
     steps:
       - name: Checkout Repo
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
