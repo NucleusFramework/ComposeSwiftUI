@@ -15,6 +15,9 @@
   used multiple times" and crashed the app. The second now goes without the saved state until the first is gone.
 - **A `LazyForEach` row of a removed item.** The item removed (a swipe to delete), its row recomposed with `null`
   before SwiftUI disposed it, which crashed a row reading its item. The row now keeps its last item until disposed.
+- **A `LazyForEach` row asked after its item was removed.** SwiftUI may ask for a row of the previous list once a
+  new one replaced it (a paged list refreshed by a jump); the row's content was handed `null` and crashed. Such a row
+  now composes nothing.
 - **A scroll asked before its `ScrollViewReader` is shown.** `ScrollProxy.scrollTo` from an effect of the reader's
   first composition (contents opening at the current entry in a sheet still presenting) did nothing: SwiftUI hands the
   proxy over only once the reader appears. The last scroll asked for is now made as soon as it does.

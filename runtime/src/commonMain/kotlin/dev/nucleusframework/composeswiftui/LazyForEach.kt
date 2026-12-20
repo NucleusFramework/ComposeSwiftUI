@@ -90,9 +90,12 @@ public class LazyItems internal constructor() {
     public fun compose(id: Long): SNode {
         val root = SNode(SNodeKinds.ROOT)
         val parent = parent ?: return root
-        val item = mutableStateOf(itemFor(id))
-        val composition = Composition(SNodeApplier(root), parent)
         val key = keyById[id]
+        // A row of an item already removed (a new page of items came first): SwiftUI disposes it next, drawn empty,
+        // its content never handed an item it doesn't have
+        val index = key?.let { indexByKey[it] } ?: return root
+        val item = mutableStateOf(items.getOrNull(index))
+        val composition = Composition(SNodeApplier(root), parent)
         // A second row of a key still composed goes without the saved state: only the first holds it
         val holder = saveable?.takeIf { key != null && liveKeys[key] == null }
         if (key != null) liveKeys[key] = (liveKeys[key] ?: 0) + 1
@@ -151,5 +154,4 @@ public class LazyItems internal constructor() {
         liveKeys.clear()
     }
 
-    private fun itemFor(id: Long): Any? = keyById[id]?.let { indexByKey[it] }?.let { items.getOrNull(it) }
 }

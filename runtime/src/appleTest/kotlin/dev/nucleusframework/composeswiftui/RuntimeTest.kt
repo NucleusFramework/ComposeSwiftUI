@@ -264,6 +264,23 @@ class RuntimeTest {
     }
 
     @Test
+    fun aLazyRowAskedAfterItsItemWasRemovedComposesNothing() {
+        var list by mutableStateOf(listOf("a", "b"))
+        val host = ComposeSwiftUIHost { LazyForEach(list, key = { it }) { item -> Text(item.length.toString()) } }.apply { start() }
+        val items = host.root.children.single().args.first() as LazyItems
+        val removedId = items.ids.first()
+        // A new page of items replaced the list before SwiftUI asked for a row of the old one
+        list = listOf("c")
+        flushCompose()
+        val row = items.compose(removedId)
+        flushCompose()
+        assertTrue(row.children.isEmpty())
+        assertTrue(errors.isEmpty(), "errors: $errors")
+        items.dispose(row)
+        host.dispose()
+    }
+
+    @Test
     fun flushRunsOnlyTheHostsWithPendingWork() {
         var a by mutableIntStateOf(0)
         val hostA = ComposeSwiftUIHost { Text("a=$a") }.apply { start() }
