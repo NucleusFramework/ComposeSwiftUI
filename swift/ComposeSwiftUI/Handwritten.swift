@@ -91,6 +91,16 @@ import AppKit
             // sharedBackgroundVisibility does not exist on tvOS / watchOS
             if #available(iOS 26.0, macOS 26.0, *) {
                 let background = d_Visibility(a.expr(2)) ?? .automatic
+                #if canImport(SwiftUI, _version: 8.0)
+                // visibilityPriority: SDK 27, the OS 27 releases
+                if #available(iOS 27.0, macOS 27.0, *), let priority = d_ToolbarItemVisibilityPriority(a.expr(3)) {
+                    return AnyView(v.toolbar {
+                        ToolbarItem(placement: placement) { content }
+                            .sharedBackgroundVisibility(background)
+                            .visibilityPriority(priority)
+                    })
+                }
+                #endif
                 return AnyView(v.toolbar {
                     ToolbarItem(placement: placement) { content }.sharedBackgroundVisibility(background)
                 })

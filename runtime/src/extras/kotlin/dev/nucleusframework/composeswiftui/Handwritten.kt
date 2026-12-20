@@ -100,12 +100,16 @@ public fun GeometryReader(
 }
 
 /**
- * SwiftUI `.toolbar { ToolbarItem(placement:) { content }.sharedBackgroundVisibility(_:) }`. Can be chained several times.
- * [sharedBackgroundVisibility] (iOS/macOS 26+, ignored elsewhere) hides the Liquid Glass capsule behind the item.
+ * SwiftUI `.toolbar { ToolbarItem(placement:) { content }.sharedBackgroundVisibility(_:).visibilityPriority(_:) }`. Can be
+ * chained several times. [sharedBackgroundVisibility] (iOS/macOS 26+, ignored elsewhere) hides the Liquid Glass capsule
+ * behind the item; [visibilityPriority] (iOS/macOS 27+, ignored elsewhere) decides which items stay in a toolbar too
+ * narrow for all of them, the others moving to its overflow menu.
  */
 @HiddenFromObjC
 public fun Modifier.toolbarItem(
     placement: ToolbarItemPlacement = ToolbarItemPlacement.automatic,
     sharedBackgroundVisibility: Visibility = Visibility.automatic,
+    visibilityPriority: ToolbarItemVisibilityPriority? = null,
     content: @Composable () -> Unit,
-): Modifier = element(HandwrittenIds.TOOLBAR_ITEM, placement, slotContent(content), sharedBackgroundVisibility)
+): Modifier =
+    element(HandwrittenIds.TOOLBAR_ITEM, placement, slotContent(content), sharedBackgroundVisibility, visibilityPriority)

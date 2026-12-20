@@ -1,5 +1,13 @@
 # Changelog
 
+## 1.2.1
+
+### Added
+
+- **`visibilityPriority` on `Modifier.toolbarItem`.** SwiftUI's `ToolbarItem.visibilityPriority(_:)` (iOS/macOS 27):
+  which items stay in a toolbar too narrow for all of them, the others moving to its overflow menu. Ignored on older
+  systems and SDKs.
+
 ## 1.2.0
 
 ### Added
