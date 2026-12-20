@@ -106,11 +106,26 @@ public fun AsyncImageContent(modifier: Modifier = Modifier) {
 
 // ---- ScrollViewReader --------------------------------------------------------------------------
 
-/** SwiftUI `ScrollViewProxy`: scrolls the enclosing scroll view to the view marked `Modifier.id(id)`. */
+/**
+ * SwiftUI `ScrollViewProxy`: scrolls the enclosing scroll view to the view marked `Modifier.id(id)`. A scroll asked for
+ * before SwiftUI shows the reader (an effect of its first composition, the content of a sheet still presenting) is
+ * made as soon as it does, the last one asked for winning.
+ */
 @HiddenFromObjC
-public class ScrollProxy internal constructor(private val handle: () -> ScrollProxyHandle?) {
+public class ScrollProxy internal constructor() {
+    private var handle: ScrollProxyHandle? = null
+    private var pending: Pair<Any, UnitPoint?>? = null
+
     public fun scrollTo(id: Any, anchor: UnitPoint? = null) {
-        handle()?.scrollTo(id, anchor)
+        val shown = handle
+        if (shown == null) pending = id to anchor else shown.scrollTo(id, anchor)
+    }
+
+    internal fun attach(shown: ScrollProxyHandle?) {
+        handle = shown
+        if (shown == null) return
+        pending?.let { (id, anchor) -> shown.scrollTo(id, anchor) }
+        pending = null
     }
 }
 
@@ -118,9 +133,8 @@ public class ScrollProxy internal constructor(private val handle: () -> ScrollPr
 @HiddenFromObjC
 @Composable
 public fun ScrollViewReader(modifier: Modifier = Modifier, content: @Composable (ScrollProxy) -> Unit) {
-    val holder = remember { arrayOfNulls<ScrollProxyHandle>(1) }
-    val proxy = remember { ScrollProxy { holder[0] } }
-    SwiftView(InteractiveIds.SCROLL_VIEW_READER, listOf(SValueCallback { holder[0] = it as? ScrollProxyHandle }), modifier) {
+    val proxy = remember { ScrollProxy() }
+    SwiftView(InteractiveIds.SCROLL_VIEW_READER, listOf(SValueCallback { proxy.attach(it as? ScrollProxyHandle) }), modifier) {
         content(proxy)
     }
 }

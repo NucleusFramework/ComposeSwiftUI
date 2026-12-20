@@ -37,6 +37,26 @@ class RuntimeTest {
     }
 
     @Test
+    fun aScrollAskedBeforeTheReaderIsShownIsMadeWhenItIs() {
+        val scrolls = mutableListOf<Any>()
+        val handle =
+            object : ScrollProxyHandle {
+                override fun scrollTo(id: Any, anchor: Any?) {
+                    scrolls += id
+                }
+            }
+        val proxy = ScrollProxy()
+        proxy.scrollTo(1L)
+        proxy.scrollTo(2L)
+        assertTrue(scrolls.isEmpty())
+        proxy.attach(handle)
+        assertEquals(listOf<Any>(2L), scrolls)
+        proxy.attach(handle)
+        proxy.scrollTo(3L)
+        assertEquals(listOf<Any>(2L, 3L), scrolls)
+    }
+
+    @Test
     fun clickRecomposes() = runComposeSwiftUITest {
         setContent {
             var count by remember { mutableIntStateOf(0) }
