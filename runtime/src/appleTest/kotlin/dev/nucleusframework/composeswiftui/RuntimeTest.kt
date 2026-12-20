@@ -201,6 +201,49 @@ class RuntimeTest {
     }
 
     @Test
+    fun aLazyRowComposedTwiceAtOnceDoesNotClashOnItsSavedState() {
+        val host =
+            ComposeSwiftUIHost {
+                LazyForEach(listOf("a", "b"), key = { it }) { item ->
+                    var count by rememberSaveable { mutableIntStateOf(0) }
+                    Text("$item=$count")
+                }
+            }.apply { start() }
+        val items = host.root.children.single().args.first() as LazyItems
+        val id = items.ids.first()
+        // SwiftUI composes a row again before disposing the previous one (a new page, a transition)
+        val first = items.compose(id)
+        val second = items.compose(id)
+        flushCompose()
+        assertTrue(errors.isEmpty(), "errors: $errors")
+        assertEquals("a=0", second.children.single().args.first())
+        items.dispose(first)
+        items.dispose(second)
+        // Its key free again, the row takes the saved state as before
+        val third = items.compose(id)
+        flushCompose()
+        assertEquals("a=0", third.children.single().args.first())
+        assertTrue(errors.isEmpty(), "errors: $errors")
+        host.dispose()
+    }
+
+    @Test
+    fun aLazyRowOfARemovedItemKeepsItsItemUntilDisposed() {
+        var list by mutableStateOf(listOf("a", "b"))
+        val host = ComposeSwiftUIHost { LazyForEach(list, key = { it }) { item -> Text("$item") } }.apply { start() }
+        val items = host.root.children.single().args.first() as LazyItems
+        val row = items.compose(items.ids.first())
+        flushCompose()
+        // The item removed (a swipe to delete), its row recomposes before SwiftUI disposes it
+        list = listOf("b")
+        flushCompose()
+        assertEquals("a", row.children.single().args.first())
+        assertTrue(errors.isEmpty(), "errors: $errors")
+        items.dispose(row)
+        host.dispose()
+    }
+
+    @Test
     fun flushRunsOnlyTheHostsWithPendingWork() {
         var a by mutableIntStateOf(0)
         val hostA = ComposeSwiftUIHost { Text("a=$a") }.apply { start() }

@@ -8,6 +8,14 @@
   which items stay in a toolbar too narrow for all of them, the others moving to its overflow menu. Ignored on older
   systems and SDKs.
 
+### Fixed
+
+- **A `LazyForEach` row composed twice at once.** SwiftUI can compose a row again before disposing the previous one
+  (a new page of items, a transition); both took the row's key in its `SaveableStateHolder`, which threw "Key … was
+  used multiple times" and crashed the app. The second now goes without the saved state until the first is gone.
+- **A `LazyForEach` row of a removed item.** The item removed (a swipe to delete), its row recomposed with `null`
+  before SwiftUI disposed it, which crashed a row reading its item. The row now keeps its last item until disposed.
+
 ## 1.2.0
 
 ### Added

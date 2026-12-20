@@ -69,6 +69,10 @@ public class LazyItems internal constructor() {
     private var version = 0
     private val rows = HashMap<SNode, Row>()
 
+    // The keys of the rows composed now, with how many: SwiftUI may compose a row again before disposing the previous
+    // one (a new page of items, a transition), and a SaveableStateHolder takes a key only once at a time
+    private val liveKeys = HashMap<Any, Int>()
+
     /** One stable id per item, in order: the rows' handle in Kotlin, read by the Swift renderer. */
     public var ids: LongArray = LongArray(0)
         private set
@@ -80,7 +84,7 @@ public class LazyItems internal constructor() {
     public val keyList: List<Any>
         get() = keys
 
-    private class Row(val id: Long, val item: MutableState<Any?>, val composition: Composition)
+    private class Row(val id: Long, val key: Any?, val item: MutableState<Any?>, val composition: Composition)
 
     /** Composes the row with [id] and returns the root of its node tree (called when SwiftUI shows the row). */
     public fun compose(id: Long): SNode {
@@ -89,17 +93,21 @@ public class LazyItems internal constructor() {
         val item = mutableStateOf(itemFor(id))
         val composition = Composition(SNodeApplier(root), parent)
         val key = keyById[id]
-        val holder = saveable
+        // A second row of a key still composed goes without the saved state: only the first holds it
+        val holder = saveable?.takeIf { key != null && liveKeys[key] == null }
+        if (key != null) liveKeys[key] = (liveKeys[key] ?: 0) + 1
         composition.setContent {
             if (holder != null && key != null) holder.SaveableStateProvider(key) { content(item.value) } else content(item.value)
         }
-        rows[root] = Row(id, item, composition)
+        rows[root] = Row(id, key, item, composition)
         return root
     }
 
     /** Disposes a row composed by [compose] (called when SwiftUI hides the row). */
     public fun dispose(root: SNode) {
-        rows.remove(root)?.composition?.dispose()
+        val row = rows.remove(root) ?: return
+        row.composition.dispose()
+        row.key?.let { key -> liveKeys[key]?.let { if (it > 1) liveKeys[key] = it - 1 else liveKeys.remove(key) } }
     }
 
     /** Recomputes the ids if the keys changed; returns the identity version. */
@@ -129,13 +137,18 @@ public class LazyItems internal constructor() {
 
     internal fun update(newItems: List<Any?>) {
         items = newItems
-        // Only rows whose item changed recompose (structural equality).
-        for (row in rows.values) row.item.value = itemFor(row.id)
+        // Only rows whose item changed recompose (structural equality). A removed item's row keeps it: SwiftUI
+        // disposes that row after this recomposition, which must not hand it an item it doesn't have (null).
+        for (row in rows.values) {
+            val index = keyById[row.id]?.let { indexByKey[it] } ?: continue
+            row.item.value = items.getOrNull(index)
+        }
     }
 
     internal fun disposeAll() {
         rows.values.forEach { it.composition.dispose() }
         rows.clear()
+        liveKeys.clear()
     }
 
     private fun itemFor(id: Long): Any? = keyById[id]?.let { indexByKey[it] }?.let { items.getOrNull(it) }
