@@ -986,20 +986,30 @@ struct LazyForEachContent: View {
             let move = a.isNil(3) ? nil : a.callback(3, box: { (x: (IndexSet, Int)) -> Any? in
                 [x.0.map { KotlinInt(value: Int32($0)) } as NSArray, KotlinInt(value: Int32(x.1))] as NSArray
             })
-            ForEach(Self.ids(items), id: \.self) { LazyItemView(items: items, id: $0) }
+            ForEach(Self.entries(items), id: \.key) { LazyItemView(items: items, id: $0.id) }
                 .onDelete(perform: delete)
                 .onMove(perform: move.map { f in { f(($0, $1)) } })
         }
     }
 
-    /// Copies the Kotlin ids into a Swift array (one call per element, no boxing).
-    private static func ids(_ items: LazyItems) -> [Int64] {
+    /// A row: its key, SwiftUI's identity (what `scrollPosition` and `scrollTo` name), and its Kotlin id.
+    private struct Entry {
+        let key: AnyHashable
+        let id: Int64
+    }
+
+    /// Pairs the Kotlin keys with their ids, in order.
+    private static func entries(_ items: LazyItems) -> [Entry] {
         let source = items.ids
+        let keys = items.keyList
         let count = Int(source.size)
-        return [Int64](unsafeUninitializedCapacity: count) { buffer, initialized in
-            for i in 0..<count { buffer[i] = source.get(index: Int32(i)) }
-            initialized = count
+        var entries = [Entry]()
+        entries.reserveCapacity(count)
+        for i in 0..<count {
+            let key = keys[i] as? NSObject ?? NSNull()
+            entries.append(Entry(key: AnyHashable(KHashable(key)), id: source.get(index: Int32(i))))
         }
+        return entries
     }
 }
 

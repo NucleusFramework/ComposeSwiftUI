@@ -238,12 +238,16 @@ public class SwiftUIEnvironmentActions internal constructor(private val raw: Lis
 public fun EnvironmentReader(modifier: Modifier = Modifier, content: @Composable (SwiftUIEnvironment) -> Unit) {
     // The host's environment until this position reports its own: no flash of the defaults (light mode…)
     val initial = currentSwiftUIEnvironment
-    var env by remember { mutableStateOf(initial) }
+    // The latest report's dismiss, this position's own, even when its other values equal the host's (a pushed page)
+    val dismiss = remember { DismissHolder(initial.dismiss) }
+    var env by remember { mutableStateOf(initial.copy(dismiss = dismiss::invoke)) }
     SwiftView(
         ExtraIds.ENV_READER,
         listOf(SValueCallback { value ->
             val new = swiftUIEnvironmentOf(value as List<*>)
-            if (new.copy(dismiss = env.dismiss) != env) env = new
+            dismiss.action = new.dismiss
+            val reported = new.copy(dismiss = env.dismiss)
+            if (reported != env) env = reported
         }),
         modifier,
     ) { content(env) }
@@ -258,6 +262,11 @@ public val currentSwiftUIEnvironment: SwiftUIEnvironment
         val raw = LocalHostEnvironment.current
         return remember(raw) { raw?.let(::swiftUIEnvironmentOf) ?: SwiftUIEnvironment() }
     }
+
+/** The dismiss action an [EnvironmentReader] last read: its environment's `dismiss` calls it, staying one stable value. */
+private class DismissHolder(var action: () -> Unit) {
+    fun invoke() = action()
+}
 
 /** Decodes the values Swift reports (`EnvironmentReporter` in Handwritten.swift). */
 internal fun swiftUIEnvironmentOf(v: List<*>): SwiftUIEnvironment {

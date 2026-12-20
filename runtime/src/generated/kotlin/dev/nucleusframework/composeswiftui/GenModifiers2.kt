@@ -329,1486 +329,1495 @@ public fun Modifier.contentMargins(guide: ContentMarginGuide, edges: Edge.Set = 
 public fun Modifier.contentTransition(transition: ContentTransition): Modifier = element(181, transition)
 
 /**
- * SwiftUI `View.controlSize(_:)`
+ * SwiftUI `View.controlGroupStyle(_:)`
  *
  * ```swift
- * nonisolated func controlSize(_ controlSize: ControlSize) -> some View
- * ```
- * Availability: iOS 17.0+, macOS 14.0+, tvOS 17.0+, watchOS 10.0+
- */
-@HiddenFromObjC
-public fun Modifier.controlSize(controlSize: ControlSize): Modifier = element(186, controlSize)
-
-/**
- * SwiftUI `View.datePickerStyle(_:)`
- *
- * ```swift
- * nonisolated func datePickerStyle<S>(_ style: S) -> some View where S : DatePickerStyle
- * ```
- * Availability: iOS 17.0+, macOS 14.0+, tvOS: unavailable (no-op), watchOS 10.0+
- */
-@HiddenFromObjC
-public fun Modifier.datePickerStyle(style: DatePickerStyle): Modifier = element(190, style)
-
-/**
- * SwiftUI `View.defaultScrollAnchor(_:)`
- *
- * ```swift
- * nonisolated func defaultScrollAnchor(_ anchor: UnitPoint?) -> some View
- * ```
- * Availability: iOS 17.0+, macOS 14.0+, tvOS 17.0+, watchOS 10.0+
- */
-@HiddenFromObjC
-public fun Modifier.defaultScrollAnchor(anchor: UnitPoint?): Modifier = element(194, anchor)
-
-/**
- * SwiftUI `View.defersSystemGestures(on:)`
- *
- * ```swift
- * nonisolated func defersSystemGestures(on edges: Edge.Set) -> some View
- * ```
- * Availability: iOS 17.0+, macOS: unavailable (no-op), tvOS: unavailable (no-op), watchOS: unavailable (no-op)
- */
-@HiddenFromObjC
-public fun Modifier.defersSystemGestures(edges: Edge.Set): Modifier = element(198, edges)
-
-/**
- * SwiftUI `View.dialogSuppressionToggle(_:isSuppressed:)`
- *
- * ```swift
- * nonisolated func dialogSuppressionToggle<S>(_ title: S, isSuppressed: Binding<Bool>) -> some View where S : StringProtocol
- * ```
- * Availability: iOS 17.0+, macOS 14.0+, tvOS 17.0+, watchOS 10.0+
- */
-@HiddenFromObjC
-public fun Modifier.dialogSuppressionToggle(title: String, isSuppressed: Boolean, onIsSuppressedChange: (Boolean) -> Unit): Modifier = element(204, title, isSuppressed, SValueCallback { onIsSuppressedChange(it as Boolean) })
-
-/**
- * SwiftUI `View.digitalCrownRotation(_:)`
- *
- * ```swift
- * nonisolated func digitalCrownRotation<V>(_ binding: Binding<V>) -> some View where V : BinaryFloatingPoint
- * ```
- * Availability: iOS: unavailable (no-op), macOS: unavailable (no-op), tvOS: unavailable (no-op), watchOS 10.0+
- */
-@HiddenFromObjC
-public fun Modifier.digitalCrownRotation(binding: Double, onBindingChange: (Double) -> Unit): Modifier = element(209, binding, SValueCallback { onBindingChange(it as Double) })
-
-/**
- * SwiftUI `View.digitalCrownRotation(detent:from:through:by:sensitivity:isContinuous:isHapticFeedbackEnabled:onChange:onIdle:)`
- *
- * ```swift
- * nonisolated func digitalCrownRotation<V>(detent: Binding<V>, from minValue: V, through maxValue: V, by stride: V.Stride, sensitivity: DigitalCrownRotationalSensitivity = .high, isContinuous: Bool = false, isHapticFeedbackEnabled: Bool = true, onChange: @escaping (DigitalCrownEvent) -> Void = { _ in }, onIdle: @escaping () -> Void = { }) -> some View where V : BinaryFloatingPoint, V.Stride : BinaryFloatingPoint
- * ```
- * Availability: iOS: unavailable (no-op), macOS: unavailable (no-op), tvOS: unavailable (no-op), watchOS 10.0+
- */
-@HiddenFromObjC
-public fun Modifier.digitalCrownRotation(detent: Double, onIdle: () -> Unit = {}, onDetentChange: (Double) -> Unit, minValue: Double, through: Double, stride: Double, sensitivity: DigitalCrownRotationalSensitivity = DigitalCrownRotationalSensitivity.high, isContinuous: Boolean = false, isHapticFeedbackEnabled: Boolean = true): Modifier = element(213, detent, SValueCallback { onDetentChange(it as Double) }, minValue, through, stride, sensitivity, isContinuous, isHapticFeedbackEnabled, SAction(onIdle))
-
-/**
- * SwiftUI `View.disclosureGroupStyle(_:)`
- *
- * ```swift
- * nonisolated func disclosureGroupStyle<S>(_ style: S) -> some View where S : DisclosureGroupStyle
- * ```
- * Availability: iOS 17.0+, macOS 14.0+, tvOS: unavailable (no-op), watchOS: unavailable (no-op)
- */
-@HiddenFromObjC
-public fun Modifier.disclosureGroupStyle(style: DisclosureGroupStyle): Modifier = element(217, style)
-
-/**
- * SwiftUI `View.documentLaunchSubtitle(_:)`
- *
- * ```swift
- * nonisolated func documentLaunchSubtitle<S>(_ subtitle: S) -> some View where S : StringProtocol
- * ```
- * Availability: iOS 27.0+, macOS: unavailable (no-op), tvOS: unavailable (no-op), watchOS: unavailable (no-op)
- */
-@HiddenFromObjC
-public fun Modifier.documentLaunchSubtitle(subtitle: String): Modifier = element(230, subtitle)
-
-/**
- * SwiftUI `View.draggable(containerItemID:containerNamespace:)`
- *
- * ```swift
- * nonisolated func draggable<ItemID>(containerItemID: ItemID, containerNamespace: Namespace.ID? = nil) -> some View where ItemID : Hashable, ItemID : Sendable
- * ```
- * Availability: iOS 27.0+, macOS 26.0+, tvOS: unavailable (no-op), watchOS: unavailable (no-op)
- */
-@HiddenFromObjC
-public fun Modifier.draggable(containerItemID: Any): Modifier = element(237, containerItemID)
-
-/**
- * SwiftUI `View.edgesIgnoringSafeArea(_:)`
- *
- * ```swift
- * nonisolated func edgesIgnoringSafeArea(_ edges: Edge.Set) -> some View
- * ```
- * Availability: iOS 17.0+, macOS 14.0+, tvOS 17.0+, watchOS 10.0+
- */
-@HiddenFromObjC
-public fun Modifier.edgesIgnoringSafeArea(edges: Edge.Set): Modifier = element(241, edges)
-
-/**
- * SwiftUI `View.fileDialogDefaultDirectory(_:)`
- *
- * ```swift
- * nonisolated func fileDialogDefaultDirectory(_ defaultDirectory: URL?) -> some View
- * ```
- * Availability: iOS 17.0+, macOS 14.0+, tvOS: unavailable (no-op), watchOS: unavailable (no-op)
- */
-@HiddenFromObjC
-public fun Modifier.fileDialogDefaultDirectory(defaultDirectory: String?): Modifier = element(248, defaultDirectory)
-
-/**
- * SwiftUI `View.findDisabled(_:)`
- *
- * ```swift
- * nonisolated func findDisabled(_ isDisabled: Bool = true) -> some View
- * ```
- * Availability: iOS 17.0+, macOS 26.0+, tvOS: unavailable (no-op), watchOS: unavailable (no-op)
- */
-@HiddenFromObjC
-public fun Modifier.findDisabled(isDisabled: Boolean = true): Modifier = element(258, isDisabled)
-
-/**
- * SwiftUI `View.flipsForRightToLeftLayoutDirection(_:)`
- *
- * ```swift
- * nonisolated func flipsForRightToLeftLayoutDirection(_ enabled: Bool) -> some View
- * ```
- * Availability: iOS 17.0+, macOS 14.0+, tvOS 17.0+, watchOS 10.0+
- */
-@HiddenFromObjC
-public fun Modifier.flipsForRightToLeftLayoutDirection(enabled: Boolean): Modifier = element(262, enabled)
-
-/**
- * SwiftUI `View.focusable(_:interactions:)`
- *
- * ```swift
- * nonisolated func focusable(_ isFocusable: Bool = true, interactions: FocusInteractions) -> some View
- * ```
- * Availability: iOS 17.0+, macOS 14.0+, tvOS 17.0+, watchOS 10.0+
- */
-@HiddenFromObjC
-public fun Modifier.focusable(isFocusable: Boolean = true, interactions: FocusInteractions): Modifier = element(266, isFocusable, interactions)
-
-/**
- * SwiftUI `View.fontWidth(_:)`
- *
- * ```swift
- * nonisolated func fontWidth(_ width: Font.Width?) -> some View
- * ```
- * Availability: iOS 17.0+, macOS 14.0+, tvOS 17.0+, watchOS 10.0+
- */
-@HiddenFromObjC
-public fun Modifier.fontWidth(width: Font.Width?): Modifier = element(271, width)
-
-/**
- * SwiftUI `View.foregroundStyle(_:_:_:)`
- *
- * ```swift
- * nonisolated func foregroundStyle<S1, S2, S3>(_ primary: S1, _ secondary: S2, _ tertiary: S3) -> some View where S1 : ShapeStyle, S2 : ShapeStyle, S3 : ShapeStyle
- * ```
- * Availability: iOS 17.0+, macOS 14.0+, tvOS 17.0+, watchOS 10.0+
- */
-@HiddenFromObjC
-public fun Modifier.foregroundStyle(primary: ShapeStyle, secondary: ShapeStyle, tertiary: ShapeStyle): Modifier = element(275, primary, secondary, tertiary)
-
-/**
- * SwiftUI `View.fullScreenCover(isPresented:onDismiss:content:)`
- *
- * ```swift
- * nonisolated func fullScreenCover<Content>(isPresented: Binding<Bool>, onDismiss: (() -> Void)? = nil, @ContentBuilder content: @escaping () -> Content) -> some View where Content : View
- * ```
- * Availability: iOS 17.0+, macOS: unavailable (no-op), tvOS 17.0+, watchOS 10.0+
- */
-@HiddenFromObjC
-public fun Modifier.fullScreenCover(isPresented: Boolean, onIsPresentedChange: (Boolean) -> Unit, onDismiss: (() -> Unit)? = null, content: @Composable () -> Unit): Modifier = element(280, isPresented, SValueCallback { onIsPresentedChange(it as Boolean) }, onDismiss?.let { SAction(it) }, slotContent(content))
-
-/**
- * SwiftUI `View.glassEffectTransition(_:)`
- *
- * ```swift
- * @MainActor @preconcurrency func glassEffectTransition(_ transition: GlassEffectTransition) -> some View
- * ```
- * Availability: iOS 26.0+, macOS 26.0+, tvOS 26.0+, watchOS 26.0+
- */
-@HiddenFromObjC
-public fun Modifier.glassEffectTransition(transition: GlassEffectTransition): Modifier = element(284, transition)
-
-/**
- * SwiftUI `View.gridCellUnsizedAxes(_:)`
- *
- * ```swift
- * nonisolated func gridCellUnsizedAxes(_ axes: Axis.Set) -> some View
- * ```
- * Availability: iOS 17.0+, macOS 14.0+, tvOS 17.0+, watchOS 10.0+
- */
-@HiddenFromObjC
-public fun Modifier.gridCellUnsizedAxes(axes: Axis.Set): Modifier = element(288, axes)
-
-/**
- * SwiftUI `View.handlesExternalEvents(preferring:allowing:)`
- *
- * ```swift
- * nonisolated func handlesExternalEvents(preferring: Set<String>, allowing: Set<String>) -> some View
- * ```
- * Availability: iOS 17.0+, macOS 14.0+, tvOS: unavailable (no-op), watchOS: unavailable (no-op)
- */
-@HiddenFromObjC
-public fun Modifier.handlesExternalEvents(preferring: Set<String>, allowing: Set<String>): Modifier = element(292, preferring.toList(), allowing.toList())
-
-/**
- * SwiftUI `View.horizontalRadioGroupLayout()`
- *
- * ```swift
- * nonisolated func horizontalRadioGroupLayout() -> some View
- * ```
- * Availability: iOS: unavailable (no-op), macOS 14.0+, tvOS: unavailable (no-op), watchOS: unavailable (no-op)
- */
-@HiddenFromObjC
-public fun Modifier.horizontalRadioGroupLayout(): Modifier = element(299)
-
-/**
- * SwiftUI `View.hoverEffectDisabled(_:)`
- *
- * ```swift
- * nonisolated func hoverEffectDisabled(_ disabled: Bool = true) -> some View
- * ```
- * Availability: iOS 17.0+, macOS: unavailable (no-op), tvOS 17.0+, watchOS: unavailable (no-op)
- */
-@HiddenFromObjC
-public fun Modifier.hoverEffectDisabled(disabled: Boolean = true): Modifier = element(303, disabled)
-
-/**
- * SwiftUI `View.ignoresSafeArea(_:edges:alignment:)`
- *
- * ```swift
- * @export(implementation) nonisolated func ignoresSafeArea(_ regions: SafeAreaRegions = .all, edges: Edge.Set = .all, alignment: Alignment?) -> some View
- * ```
- * Availability: iOS 27.0+, macOS 27.0+, tvOS 27.0+, watchOS 27.0+
- */
-@HiddenFromObjC
-public fun Modifier.ignoresSafeArea(regions: SafeAreaRegions = SafeAreaRegions.all, edges: Edge.Set = Edge.Set.all, alignment: Alignment?): Modifier = element(307, regions, edges, alignment)
-
-/**
- * SwiftUI `View.inspectorColumnWidth(_:)`
- *
- * ```swift
- * nonisolated func inspectorColumnWidth(_ width: CGFloat) -> some View
- * ```
- * Availability: iOS 17.0+, macOS 14.0+, tvOS: unavailable (no-op), watchOS: unavailable (no-op)
- */
-@HiddenFromObjC
-public fun Modifier.inspectorColumnWidth(width: Double): Modifier = element(311, width)
-
-/**
- * SwiftUI `View.invalidatableContent(_:)`
- *
- * ```swift
- * nonisolated func invalidatableContent(_ invalidatable: Bool = true) -> some View
- * ```
- * Availability: iOS 17.0+, macOS 14.0+, tvOS 17.0+, watchOS 10.0+
- */
-@HiddenFromObjC
-public fun Modifier.invalidatableContent(invalidatable: Boolean = true): Modifier = element(315, invalidatable)
-
-/**
- * SwiftUI `View.labelReservedIconWidth(_:)`
- *
- * ```swift
- * nonisolated func labelReservedIconWidth(_ value: CGFloat) -> some View
- * ```
- * Availability: iOS 26.0+, macOS 26.0+, tvOS 26.0+, watchOS 26.0+
- */
-@HiddenFromObjC
-public fun Modifier.labelReservedIconWidth(value: Double): Modifier = element(323, value)
-
-/**
- * SwiftUI `View.labelsVisibility(_:)`
- *
- * ```swift
- * nonisolated func labelsVisibility(_ visibility: Visibility) -> some View
- * ```
- * Availability: iOS 18.0+, macOS 15.0+, tvOS 18.0+, watchOS 11.0+
- */
-@HiddenFromObjC
-public fun Modifier.labelsVisibility(visibility: Visibility): Modifier = element(327, visibility)
-
-/**
- * SwiftUI `View.lineLimit(_:)`
- *
- * ```swift
- * nonisolated func lineLimit(_ number: Int?) -> some View
- * ```
- * Availability: iOS 17.0+, macOS 14.0+, tvOS 17.0+, watchOS 10.0+
- */
-@HiddenFromObjC
-public fun Modifier.lineLimit(number: Int?): Modifier = element(331, number)
-
-/**
- * SwiftUI `View.listItemTint(_:)`
- *
- * ```swift
- * nonisolated func listItemTint(_ tint: ListItemTint?) -> some View
- * ```
- * Availability: iOS 17.0+, macOS 14.0+, tvOS 17.0+, watchOS 10.0+
- */
-@HiddenFromObjC
-public fun Modifier.listItemTint(tint: ListItemTint?): Modifier = element(335, tint)
-
-/**
- * SwiftUI `View.listRowPlatterColor(_:)`
- *
- * ```swift
- * nonisolated func listRowPlatterColor(_ color: Color?) -> some View
- * ```
- * Availability: iOS: unavailable (no-op), macOS: unavailable (no-op), tvOS: unavailable (no-op), watchOS 10.0+
- */
-@HiddenFromObjC
-public fun Modifier.listRowPlatterColor(color: Color?): Modifier = element(340, color)
-
-/**
- * SwiftUI `View.listSectionIndexVisibility(_:)`
- *
- * ```swift
- * nonisolated func listSectionIndexVisibility(_ visibility: Visibility) -> some View
- * ```
- * Availability: iOS 26.0+, macOS: unavailable (no-op), tvOS: unavailable (no-op), watchOS 26.0+
- */
-@HiddenFromObjC
-public fun Modifier.listSectionIndexVisibility(visibility: Visibility): Modifier = element(344, visibility)
-
-/**
- * SwiftUI `View.listSectionSpacing(_:)`
- *
- * ```swift
- * nonisolated func listSectionSpacing(_ spacing: ListSectionSpacing) -> some View
- * ```
- * Availability: iOS 17.0+, macOS: unavailable (no-op), tvOS: unavailable (no-op), watchOS 10.0+
- */
-@HiddenFromObjC
-public fun Modifier.listSectionSpacing(spacing: ListSectionSpacing): Modifier = element(348, spacing)
-
-/**
- * SwiftUI `View.mask(alignment:_:)`
- *
- * ```swift
- * nonisolated func mask<Mask>(alignment: Alignment = .center, @ContentBuilder _ mask: () -> Mask) -> some View where Mask : View
- * ```
- * Availability: iOS 17.0+, macOS 14.0+, tvOS 17.0+, watchOS 10.0+
- */
-@HiddenFromObjC
-public fun Modifier.mask(alignment: Alignment = Alignment.center, mask: @Composable () -> Unit): Modifier = element(353, alignment, slotContent(mask))
-
-/**
- * SwiftUI `View.menuIndicator(_:)`
- *
- * ```swift
- * nonisolated func menuIndicator(_ visibility: Visibility) -> some View
+ * nonisolated func controlGroupStyle<S>(_ style: S) -> some View where S : ControlGroupStyle
  * ```
  * Availability: iOS 17.0+, macOS 14.0+, tvOS 17.0+, watchOS: unavailable (no-op)
  */
 @HiddenFromObjC
-public fun Modifier.menuIndicator(visibility: Visibility): Modifier = element(357, visibility)
+public fun Modifier.controlGroupStyle(style: ControlGroupStyle): Modifier = element(185, style)
 
 /**
- * SwiftUI `View.modifierKeyAlternate(_:_:)`
+ * SwiftUI `View.cornerRadius(_:antialiased:)`
  *
  * ```swift
- * nonisolated func modifierKeyAlternate<V>(_ modifiers: EventModifiers, @ContentBuilder _ alternate: () -> V) -> some View where V : View
- * ```
- * Availability: iOS: unavailable (no-op), macOS 15.0+, tvOS: unavailable (no-op), watchOS: unavailable (no-op)
- */
-@HiddenFromObjC
-public fun Modifier.modifierKeyAlternate(modifiers: EventModifiers, alternate: @Composable () -> Unit): Modifier = element(361, modifiers, slotContent(alternate))
-
-/**
- * SwiftUI `View.multilineTextAlignment(_:)`
- *
- * ```swift
- * nonisolated func multilineTextAlignment(_ alignment: TextAlignment) -> some View
+ * nonisolated func cornerRadius(_ radius: CGFloat, antialiased: Bool = true) -> some View
  * ```
  * Availability: iOS 17.0+, macOS 14.0+, tvOS 17.0+, watchOS 10.0+
  */
 @HiddenFromObjC
-public fun Modifier.multilineTextAlignment(alignment: TextAlignment): Modifier = element(365, alignment)
+public fun Modifier.cornerRadius(radius: Double, antialiased: Boolean = true): Modifier = element(189, radius, antialiased)
 
 /**
- * SwiftUI `View.navigationBarTitle(_:)`
+ * SwiftUI `View.defaultHoverEffect(_:)`
  *
  * ```swift
- * nonisolated func navigationBarTitle<S>(_ title: S) -> some View where S : StringProtocol
+ * nonisolated func defaultHoverEffect(_ effect: some CustomHoverEffect) -> some View
+ * ```
+ * Availability: iOS 18.0+, macOS: unavailable (no-op), tvOS 18.0+, watchOS: unavailable (no-op)
+ */
+@HiddenFromObjC
+public fun Modifier.defaultHoverEffect(effect: CustomHoverEffect): Modifier = element(193, effect)
+
+/**
+ * SwiftUI `View.defaultWheelPickerItemHeight(_:)`
+ *
+ * ```swift
+ * nonisolated func defaultWheelPickerItemHeight(_ height: CGFloat) -> some View
+ * ```
+ * Availability: iOS: unavailable (no-op), macOS: unavailable (no-op), tvOS: unavailable (no-op), watchOS 10.0+
+ */
+@HiddenFromObjC
+public fun Modifier.defaultWheelPickerItemHeight(height: Double): Modifier = element(197, height)
+
+/**
+ * SwiftUI `View.dialogSeverity(_:)`
+ *
+ * ```swift
+ * nonisolated func dialogSeverity(_ severity: DialogSeverity) -> some View
+ * ```
+ * Availability: iOS: unavailable (no-op), macOS 14.0+, tvOS: unavailable (no-op), watchOS 10.0+
+ */
+@HiddenFromObjC
+public fun Modifier.dialogSeverity(severity: DialogSeverity): Modifier = element(201, severity)
+
+/**
+ * SwiftUI `View.digitalCrownAccessory(content:)`
+ *
+ * ```swift
+ * nonisolated func digitalCrownAccessory<Content>(@ContentBuilder content: @escaping () -> Content) -> some View where Content : View
+ * ```
+ * Availability: iOS: unavailable (no-op), macOS: unavailable (no-op), tvOS: unavailable (no-op), watchOS 10.0+
+ */
+@HiddenFromObjC
+public fun Modifier.digitalCrownAccessory(content: @Composable () -> Unit): Modifier = element(208, slotContent(content))
+
+/**
+ * SwiftUI `View.digitalCrownRotation(_:onChange:onIdle:)`
+ *
+ * ```swift
+ * nonisolated func digitalCrownRotation<V>(_ binding: Binding<V>, onChange: @escaping (DigitalCrownEvent) -> Void = { _ in }, onIdle: @escaping () -> Void = { }) -> some View where V : BinaryFloatingPoint
+ * ```
+ * Availability: iOS: unavailable (no-op), macOS: unavailable (no-op), tvOS: unavailable (no-op), watchOS 10.0+
+ */
+@HiddenFromObjC
+public fun Modifier.digitalCrownRotation(binding: Double, onIdle: () -> Unit = {}, onBindingChange: (Double) -> Unit): Modifier = element(212, binding, SValueCallback { onBindingChange(it as Double) }, SAction(onIdle))
+
+/**
+ * SwiftUI `View.disabled(_:)`
+ *
+ * ```swift
+ * nonisolated func disabled(_ disabled: Bool) -> some View
+ * ```
+ * Availability: iOS 17.0+, macOS 14.0+, tvOS 17.0+, watchOS 10.0+
+ */
+@HiddenFromObjC
+public fun Modifier.disabled(disabled: Boolean): Modifier = element(216, disabled)
+
+/**
+ * SwiftUI `View.distortionEffect(_:maxSampleOffset:isEnabled:)`
+ *
+ * ```swift
+ * nonisolated func distortionEffect(_ shader: Shader, maxSampleOffset: CGSize, isEnabled: Bool = true) -> some View
+ * ```
+ * Availability: iOS 17.0+, macOS 14.0+, tvOS 17.0+, watchOS: unavailable (no-op)
+ */
+@HiddenFromObjC
+public fun Modifier.distortionEffect(shader: Shader, maxSampleOffset: CGSize, isEnabled: Boolean = true): Modifier = element(226, shader, maxSampleOffset, isEnabled)
+
+/**
+ * SwiftUI `View.dragPreviewsFormation(_:)`
+ *
+ * ```swift
+ * nonisolated func dragPreviewsFormation(_ formation: DragDropPreviewsFormation) -> some View
+ * ```
+ * Availability: iOS: unavailable (no-op), macOS 26.0+, tvOS: unavailable (no-op), watchOS: unavailable (no-op)
+ */
+@HiddenFromObjC
+public fun Modifier.dragPreviewsFormation(formation: DragDropPreviewsFormation): Modifier = element(236, formation)
+
+/**
+ * SwiftUI `View.dynamicTypeSize(_:)`
+ *
+ * ```swift
+ * nonisolated func dynamicTypeSize(_ size: DynamicTypeSize) -> some View
+ * ```
+ * Availability: iOS 17.0+, macOS 14.0+, tvOS 17.0+, watchOS 10.0+
+ */
+@HiddenFromObjC
+public fun Modifier.dynamicTypeSize(size: DynamicTypeSize): Modifier = element(240, size)
+
+/**
+ * SwiftUI `View.fileDialogCustomizationID(_:)`
+ *
+ * ```swift
+ * nonisolated func fileDialogCustomizationID(_ id: String) -> some View
+ * ```
+ * Availability: iOS 17.0+, macOS 14.0+, tvOS: unavailable (no-op), watchOS: unavailable (no-op)
+ */
+@HiddenFromObjC
+public fun Modifier.fileDialogCustomizationID(id: String): Modifier = element(247, id)
+
+/**
+ * SwiftUI `View.fileExporterFilenameLabel(_:)`
+ *
+ * ```swift
+ * nonisolated func fileExporterFilenameLabel<S>(_ label: S) -> some View where S : StringProtocol
+ * ```
+ * Availability: iOS 17.0+, macOS 14.0+, tvOS: unavailable (no-op), watchOS: unavailable (no-op)
+ */
+@HiddenFromObjC
+public fun Modifier.fileExporterFilenameLabel(label: String): Modifier = element(257, label)
+
+/**
+ * SwiftUI `View.fixedSize(horizontal:vertical:)`
+ *
+ * ```swift
+ * nonisolated func fixedSize(horizontal: Bool, vertical: Bool) -> some View
+ * ```
+ * Availability: iOS 17.0+, macOS 14.0+, tvOS 17.0+, watchOS 10.0+
+ */
+@HiddenFromObjC
+public fun Modifier.fixedSize(horizontal: Boolean, vertical: Boolean): Modifier = element(261, horizontal, vertical)
+
+/**
+ * SwiftUI `View.focusable(_:)`
+ *
+ * ```swift
+ * nonisolated func focusable(_ isFocusable: Bool = true) -> some View
+ * ```
+ * Availability: iOS 17.0+, macOS 14.0+, tvOS 17.0+, watchOS 10.0+
+ */
+@HiddenFromObjC
+public fun Modifier.focusable(isFocusable: Boolean = true): Modifier = element(265, isFocusable)
+
+/**
+ * SwiftUI `View.fontWeight(_:)`
+ *
+ * ```swift
+ * nonisolated func fontWeight(_ weight: Font.Weight?) -> some View
+ * ```
+ * Availability: iOS 17.0+, macOS 14.0+, tvOS 17.0+, watchOS 10.0+
+ */
+@HiddenFromObjC
+public fun Modifier.fontWeight(weight: Font.Weight?): Modifier = element(270, weight)
+
+/**
+ * SwiftUI `View.foregroundStyle(_:_:)`
+ *
+ * ```swift
+ * nonisolated func foregroundStyle<S1, S2>(_ primary: S1, _ secondary: S2) -> some View where S1 : ShapeStyle, S2 : ShapeStyle
+ * ```
+ * Availability: iOS 17.0+, macOS 14.0+, tvOS 17.0+, watchOS 10.0+
+ */
+@HiddenFromObjC
+public fun Modifier.foregroundStyle(primary: ShapeStyle, secondary: ShapeStyle): Modifier = element(274, primary, secondary)
+
+/**
+ * SwiftUI `View.frame(width:height:alignment:)`
+ *
+ * ```swift
+ * nonisolated func frame(width: CGFloat? = nil, height: CGFloat? = nil, alignment: Alignment = .center) -> some View
+ * ```
+ * Availability: iOS 17.0+, macOS 14.0+, tvOS 17.0+, watchOS 10.0+
+ */
+@HiddenFromObjC
+public fun Modifier.frame(width: Double? = null, height: Double? = null, alignment: Alignment = Alignment.center): Modifier = element(279, width, height, alignment)
+
+/**
+ * SwiftUI `View.glassEffect(_:in:)`
+ *
+ * ```swift
+ * nonisolated func glassEffect(_ glass: Glass = .regular, in shape: some Shape = DefaultGlassEffectShape()) -> some View
+ * ```
+ * Availability: iOS 26.0+, macOS 26.0+, tvOS 26.0+, watchOS 26.0+
+ */
+@HiddenFromObjC
+public fun Modifier.glassEffect(glass: Glass = Glass.regular, shape: Shape = DefaultGlassEffectShape()): Modifier = element(283, glass, shape)
+
+/**
+ * SwiftUI `View.gridCellColumns(_:)`
+ *
+ * ```swift
+ * nonisolated func gridCellColumns(_ count: Int) -> some View
+ * ```
+ * Availability: iOS 17.0+, macOS 14.0+, tvOS 17.0+, watchOS 10.0+
+ */
+@HiddenFromObjC
+public fun Modifier.gridCellColumns(count: Int): Modifier = element(287, count)
+
+/**
+ * SwiftUI `View.handGestureShortcut(_:isEnabled:)`
+ *
+ * ```swift
+ * nonisolated func handGestureShortcut(_ shortcut: HandGestureShortcut, isEnabled: Bool = true) -> some View
+ * ```
+ * Availability: iOS 18.0+, macOS 15.0+, tvOS 18.0+, watchOS 11.0+
+ */
+@HiddenFromObjC
+public fun Modifier.handGestureShortcut(shortcut: HandGestureShortcut, isEnabled: Boolean = true): Modifier = element(291, shortcut, isEnabled)
+
+/**
+ * SwiftUI `View.hidden()`
+ *
+ * ```swift
+ * nonisolated func hidden() -> some View
+ * ```
+ * Availability: iOS 17.0+, macOS 14.0+, tvOS 17.0+, watchOS 10.0+
+ */
+@HiddenFromObjC
+public fun Modifier.hidden(): Modifier = element(298)
+
+/**
+ * SwiftUI `View.hoverEffect(_:isEnabled:)`
+ *
+ * ```swift
+ * nonisolated func hoverEffect(_ effect: HoverEffect = .automatic, isEnabled: Bool = true) -> some View
+ * ```
+ * Availability: iOS 17.0+, macOS: unavailable (no-op), tvOS 17.0+, watchOS: unavailable (no-op)
+ */
+@HiddenFromObjC
+public fun Modifier.hoverEffect(effect: HoverEffect = HoverEffect.automatic, isEnabled: Boolean = true): Modifier = element(302, effect, isEnabled)
+
+/**
+ * SwiftUI `View.ignoresSafeArea(_:edges:)`
+ *
+ * ```swift
+ * nonisolated func ignoresSafeArea(_ regions: SafeAreaRegions = .all, edges: Edge.Set = .all) -> some View
+ * ```
+ * Availability: iOS 17.0+, macOS 14.0+, tvOS 17.0+, watchOS 10.0+
+ */
+@HiddenFromObjC
+public fun Modifier.ignoresSafeArea(regions: SafeAreaRegions = SafeAreaRegions.all, edges: Edge.Set = Edge.Set.all): Modifier = element(306, regions, edges)
+
+/**
+ * SwiftUI `View.inspector(isPresented:content:)`
+ *
+ * ```swift
+ * nonisolated func inspector<V>(isPresented: Binding<Bool>, @ContentBuilder content: () -> V) -> some View where V : View
+ * ```
+ * Availability: iOS 17.0+, macOS 14.0+, tvOS: unavailable (no-op), watchOS: unavailable (no-op)
+ */
+@HiddenFromObjC
+public fun Modifier.inspector(isPresented: Boolean, onIsPresentedChange: (Boolean) -> Unit, content: @Composable () -> Unit): Modifier = element(310, isPresented, SValueCallback { onIsPresentedChange(it as Boolean) }, slotContent(content))
+
+/**
+ * SwiftUI `View.interactiveDismissDisabled(_:)`
+ *
+ * ```swift
+ * nonisolated func interactiveDismissDisabled(_ isDisabled: Bool = true) -> some View
+ * ```
+ * Availability: iOS 17.0+, macOS 14.0+, tvOS 17.0+, watchOS 10.0+
+ */
+@HiddenFromObjC
+public fun Modifier.interactiveDismissDisabled(isDisabled: Boolean = true): Modifier = element(314, isDisabled)
+
+/**
+ * SwiftUI `View.keyboardShortcut(_:)`
+ *
+ * ```swift
+ * nonisolated func keyboardShortcut(_ shortcut: KeyboardShortcut) -> some View
+ * ```
+ * Availability: iOS 17.0+, macOS 14.0+, tvOS: unavailable (no-op), watchOS: unavailable (no-op)
+ */
+@HiddenFromObjC
+public fun Modifier.keyboardShortcut(shortcut: KeyboardShortcut): Modifier = element(318, shortcut)
+
+/**
+ * SwiftUI `View.labelIconToTitleSpacing(_:)`
+ *
+ * ```swift
+ * nonisolated func labelIconToTitleSpacing(_ value: CGFloat) -> some View
+ * ```
+ * Availability: iOS 26.0+, macOS 26.0+, tvOS 26.0+, watchOS 26.0+
+ */
+@HiddenFromObjC
+public fun Modifier.labelIconToTitleSpacing(value: Double): Modifier = element(322, value)
+
+/**
+ * SwiftUI `View.labelsHidden()`
+ *
+ * ```swift
+ * nonisolated func labelsHidden() -> some View
+ * ```
+ * Availability: iOS 17.0+, macOS 14.0+, tvOS 17.0+, watchOS 10.0+
+ */
+@HiddenFromObjC
+public fun Modifier.labelsHidden(): Modifier = element(326)
+
+/**
+ * SwiftUI `View.layoutPriority(_:)`
+ *
+ * ```swift
+ * nonisolated func layoutPriority(_ value: Double) -> some View
+ * ```
+ * Availability: iOS 17.0+, macOS 14.0+, tvOS 17.0+, watchOS 10.0+
+ */
+@HiddenFromObjC
+public fun Modifier.layoutPriority(value: Double): Modifier = element(330, value)
+
+/**
+ * SwiftUI `View.lineSpacing(_:)`
+ *
+ * ```swift
+ * nonisolated func lineSpacing(_ lineSpacing: CGFloat) -> some View
+ * ```
+ * Availability: iOS 17.0+, macOS 14.0+, tvOS 17.0+, watchOS 10.0+
+ */
+@HiddenFromObjC
+public fun Modifier.lineSpacing(lineSpacing: Double): Modifier = element(334, lineSpacing)
+
+/**
+ * SwiftUI `View.listRowInsets(_:_:)`
+ *
+ * ```swift
+ * nonisolated func listRowInsets(_ edges: Edge.Set = .all, _ length: CGFloat?) -> some View
+ * ```
+ * Availability: iOS 26.0+, macOS 26.0+, tvOS 26.0+, watchOS 26.0+
+ */
+@HiddenFromObjC
+public fun Modifier.listRowInsets(edges: Edge.Set = Edge.Set.all, length: Double?): Modifier = element(339, edges, length)
+
+/**
+ * SwiftUI `View.listRowSpacing(_:)`
+ *
+ * ```swift
+ * nonisolated func listRowSpacing(_ spacing: CGFloat?) -> some View
+ * ```
+ * Availability: iOS 17.0+, macOS: unavailable (no-op), tvOS 27.0+, watchOS: unavailable (no-op)
+ */
+@HiddenFromObjC
+public fun Modifier.listRowSpacing(spacing: Double?): Modifier = element(343, spacing)
+
+/**
+ * SwiftUI `View.listSectionSeparatorTint(_:edges:)`
+ *
+ * ```swift
+ * nonisolated func listSectionSeparatorTint(_ color: Color?, edges: VerticalEdge.Set = .all) -> some View
+ * ```
+ * Availability: iOS 17.0+, macOS 14.0+, tvOS: unavailable (no-op), watchOS: unavailable (no-op)
+ */
+@HiddenFromObjC
+public fun Modifier.listSectionSeparatorTint(color: Color?, edges: VerticalEdge.Set = VerticalEdge.Set.all): Modifier = element(347, color, edges)
+
+/**
+ * SwiftUI `View.luminanceToAlpha()`
+ *
+ * ```swift
+ * nonisolated func luminanceToAlpha() -> some View
+ * ```
+ * Availability: iOS 17.0+, macOS 14.0+, tvOS 17.0+, watchOS 10.0+
+ */
+@HiddenFromObjC
+public fun Modifier.luminanceToAlpha(): Modifier = element(351)
+
+/**
+ * SwiftUI `View.menuButtonStyle(_:)`
+ *
+ * ```swift
+ * nonisolated func menuButtonStyle<S>(_ style: S) -> some View where S : MenuButtonStyle
+ * ```
+ * Availability: iOS: unavailable (no-op), macOS 14.0+, tvOS: unavailable (no-op), watchOS: unavailable (no-op)
+ */
+@HiddenFromObjC
+public fun Modifier.menuButtonStyle(style: MenuButtonStyle): Modifier = element(356, style)
+
+/**
+ * SwiftUI `View.minimumScaleFactor(_:)`
+ *
+ * ```swift
+ * nonisolated func minimumScaleFactor(_ factor: CGFloat) -> some View
+ * ```
+ * Availability: iOS 17.0+, macOS 14.0+, tvOS 17.0+, watchOS 10.0+
+ */
+@HiddenFromObjC
+public fun Modifier.minimumScaleFactor(factor: Double): Modifier = element(360, factor)
+
+/**
+ * SwiftUI `View.moveDisabled(_:)`
+ *
+ * ```swift
+ * nonisolated func moveDisabled(_ isDisabled: Bool) -> some View
+ * ```
+ * Availability: iOS 17.0+, macOS 14.0+, tvOS 17.0+, watchOS 10.0+
+ */
+@HiddenFromObjC
+public fun Modifier.moveDisabled(isDisabled: Boolean): Modifier = element(364, isDisabled)
+
+/**
+ * SwiftUI `View.navigationBarHidden(_:)`
+ *
+ * ```swift
+ * nonisolated func navigationBarHidden(_ hidden: Bool) -> some View
  * ```
  * Availability: iOS 17.0+, macOS: unavailable (no-op), tvOS 17.0+, watchOS 10.0+
  */
 @HiddenFromObjC
-public fun Modifier.navigationBarTitle(title: String): Modifier = element(374, title)
+public fun Modifier.navigationBarHidden(hidden: Boolean): Modifier = element(368, hidden)
 
 /**
- * SwiftUI `View.navigationDocument(_:)`
+ * SwiftUI `View.navigationDestination(isPresented:destination:)`
  *
  * ```swift
- * nonisolated func navigationDocument(_ url: URL) -> some View
+ * nonisolated func navigationDestination<V>(isPresented: Binding<Bool>, @ContentBuilder destination: () -> V) -> some View where V : View
  * ```
  * Availability: iOS 17.0+, macOS 14.0+, tvOS 17.0+, watchOS 10.0+
  */
 @HiddenFromObjC
-public fun Modifier.navigationDocument(url: String): Modifier = element(381, url)
+public fun Modifier.navigationDestination(isPresented: Boolean, onIsPresentedChange: (Boolean) -> Unit, destination: @Composable () -> Unit): Modifier = element(379, isPresented, SValueCallback { onIsPresentedChange(it as Boolean) }, slotContent(destination))
 
 /**
- * SwiftUI `View.navigationSplitViewStyle(_:)`
+ * SwiftUI `View.navigationSplitViewColumnWidth(min:ideal:max:)`
  *
  * ```swift
- * nonisolated func navigationSplitViewStyle<S>(_ style: S) -> some View where S : NavigationSplitViewStyle
+ * nonisolated func navigationSplitViewColumnWidth(min: CGFloat? = nil, ideal: CGFloat, max: CGFloat? = nil) -> some View
  * ```
  * Availability: iOS 17.0+, macOS 14.0+, tvOS 17.0+, watchOS 10.0+
  */
 @HiddenFromObjC
-public fun Modifier.navigationSplitViewStyle(style: NavigationSplitViewStyle): Modifier = element(385, style)
+public fun Modifier.navigationSplitViewColumnWidth(min: Double? = null, ideal: Double, max: Double? = null): Modifier = element(384, min, ideal, max)
 
 /**
  * SwiftUI `View.navigationTitle(_:)`
  *
  * ```swift
- * nonisolated func navigationTitle<V>(@ContentBuilder _ title: () -> V) -> some View where V : View
- * ```
- * Availability: iOS: unavailable (no-op), macOS: unavailable (no-op), tvOS: unavailable (no-op), watchOS 10.0+
- */
-@HiddenFromObjC
-public fun Modifier.navigationTitle(title: @Composable () -> Unit): Modifier = element(395, slotContent(title))
-
-/**
- * SwiftUI `View.offset(x:y:)`
- *
- * ```swift
- * nonisolated func offset(x: CGFloat = 0, y: CGFloat = 0) -> some View
+ * nonisolated func navigationTitle(_ title: Binding<String>) -> some View
  * ```
  * Availability: iOS 17.0+, macOS 14.0+, tvOS 17.0+, watchOS 10.0+
  */
 @HiddenFromObjC
-public fun Modifier.offset(x: Double = 0.0, y: Double = 0.0): Modifier = element(399, x, y)
+public fun Modifier.navigationTitle(title: String, onTitleChange: (String) -> Unit): Modifier = element(394, title, SValueCallback { onTitleChange(it as String) })
 
 /**
- * SwiftUI `View.onContinuousHover(coordinateSpace:perform:)`
+ * SwiftUI `View.offset(_:)`
  *
  * ```swift
- * nonisolated func onContinuousHover(coordinateSpace: CoordinateSpace = .local, perform action: @escaping (HoverPhase) -> Void) -> some View
+ * nonisolated func offset(_ offset: CGSize) -> some View
  * ```
- * Availability: iOS 17.0+, macOS 14.0+, tvOS 17.0+, watchOS: unavailable (no-op)
+ * Availability: iOS 17.0+, macOS 14.0+, tvOS 17.0+, watchOS 10.0+
  */
 @HiddenFromObjC
-public fun Modifier.onContinuousHover(coordinateSpace: CoordinateSpace = CoordinateSpace.local, perform: (HoverPhase) -> Unit): Modifier = element(404, coordinateSpace, SValueCallback { (it as? SExpr)?.let { e -> perform(HoverPhase(e.id, e.args)) } })
+public fun Modifier.offset(offset: CGSize): Modifier = element(398, offset)
 
 /**
- * SwiftUI `View.onExitCommand(perform:)`
+ * SwiftUI `View.onChange(of:initial:_:)`
  *
  * ```swift
- * nonisolated func onExitCommand(perform action: (() -> Void)?) -> some View
+ * nonisolated func onChange<V>(of value: V, initial: Bool = false, _ action: @escaping () -> Void) -> some View where V : Equatable
  * ```
- * Availability: iOS: unavailable (no-op), macOS 14.0+, tvOS 17.0+, watchOS: unavailable (no-op)
+ * Availability: iOS 17.0+, macOS 14.0+, tvOS 17.0+, watchOS 10.0+
  */
 @HiddenFromObjC
-public fun Modifier.onExitCommand(perform: (() -> Unit)?): Modifier = element(408, perform?.let { SAction(it) })
+public fun Modifier.onChange(value: Any, initial: Boolean = false, action: () -> Unit): Modifier = element(402, value, initial, SAction(action))
 
 /**
- * SwiftUI `View.onLongPressGesture(minimumDuration:maximumDistance:perform:onPressingChanged:)`
+ * SwiftUI `View.onDisappear(perform:)`
  *
  * ```swift
- * @export(implementation) nonisolated func onLongPressGesture(minimumDuration: Double = 0.5, maximumDistance: CGFloat = 10, perform action: @escaping () -> Void, onPressingChanged: ((Bool) -> Void)? = nil) -> some View
+ * nonisolated func onDisappear(perform action: (() -> Void)? = nil) -> some View
+ * ```
+ * Availability: iOS 17.0+, macOS 14.0+, tvOS 17.0+, watchOS 10.0+
+ */
+@HiddenFromObjC
+public fun Modifier.onDisappear(perform: (() -> Unit)? = null): Modifier = element(407, perform?.let { SAction(it) })
+
+/**
+ * SwiftUI `View.onLongPressGesture(minimumDuration:maximumDistance:inputKinds:perform:onPressingChanged:)`
+ *
+ * ```swift
+ * nonisolated func onLongPressGesture(minimumDuration: Double = 0.5, maximumDistance: CGFloat = 10, inputKinds: GestureInputKinds = .all, perform action: @escaping () -> Void, onPressingChanged: ((Bool) -> Void)? = nil) -> some View
+ * ```
+ * Availability: iOS 27.0+, macOS 27.0+, tvOS: unavailable (no-op), watchOS 27.0+
+ */
+@HiddenFromObjC
+public fun Modifier.onLongPressGesture(minimumDuration: Double = 0.5, maximumDistance: Double = 10.0, inputKinds: GestureInputKinds = GestureInputKinds.all, onPressingChanged: ((Boolean) -> Unit)? = null, perform: () -> Unit): Modifier = element(411, minimumDuration, maximumDistance, inputKinds, SAction(perform), onPressingChanged?.let { f -> SValueCallback { f(it as Boolean) } })
+
+/**
+ * SwiftUI `View.onLongPressGesture(minimumDuration:pressing:perform:)`
+ *
+ * ```swift
+ * nonisolated func onLongPressGesture(minimumDuration: Double = 0.5, pressing: ((Bool) -> Void)? = nil, perform action: @escaping () -> Void) -> some View
+ * ```
+ * Availability: iOS: unavailable (no-op), macOS: unavailable (no-op), tvOS 17.0+, watchOS: unavailable (no-op)
+ */
+@Deprecated("Use onLongPressGesture(minimumDuration = …)", level = DeprecationLevel.WARNING)
+@HiddenFromObjC
+public fun Modifier.onLongPressGestureMinimumDuration(minimumDuration: Double = 0.5, pressing: ((Boolean) -> Unit)? = null, perform: () -> Unit): Modifier = element(415, minimumDuration, pressing?.let { f -> SValueCallback { f(it as Boolean) } }, SAction(perform))
+
+/**
+ * SwiftUI `View.onOpenURL(prefersInApp:)`
+ *
+ * ```swift
+ * @MainActor @preconcurrency func onOpenURL(prefersInApp: Bool) -> some View
+ * ```
+ * Availability: iOS 26.0+, macOS 26.0+, tvOS 26.0+, watchOS 26.0+
+ */
+@HiddenFromObjC
+public fun Modifier.onOpenURL(prefersInApp: Boolean): Modifier = element(419, prefersInApp)
+
+/**
+ * SwiftUI `View.onScrollVisibilityChange(threshold:_:)`
+ *
+ * ```swift
+ * nonisolated func onScrollVisibilityChange(threshold: Double = 0.5, _ action: @escaping (Bool) -> Void) -> some View
+ * ```
+ * Availability: iOS 18.0+, macOS 15.0+, tvOS 18.0+, watchOS 11.0+
+ */
+@HiddenFromObjC
+public fun Modifier.onScrollVisibilityChange(threshold: Double = 0.5, action: (Boolean) -> Unit): Modifier = element(423, threshold, SValueCallback { action(it as Boolean) })
+
+/**
+ * SwiftUI `View.onTapGesture(count:coordinateSpace:perform:)`
+ *
+ * ```swift
+ * nonisolated func onTapGesture(count: Int = 1, coordinateSpace: some CoordinateSpaceProtocol = .local, perform action: @escaping (CGPoint) -> Void) -> some View
  * ```
  * Availability: iOS 17.0+, macOS 14.0+, tvOS: unavailable (no-op), watchOS 10.0+
  */
 @HiddenFromObjC
-public fun Modifier.onLongPressGesture(minimumDuration: Double = 0.5, maximumDistance: Double = 10.0, onPressingChanged: ((Boolean) -> Unit)? = null, perform: () -> Unit): Modifier = element(412, minimumDuration, maximumDistance, SAction(perform), onPressingChanged?.let { f -> SValueCallback { f(it as Boolean) } })
+public fun Modifier.onTapGesture(count: Int = 1, coordinateSpace: CoordinateSpaceProtocol, perform: (CGPoint) -> Unit): Modifier = element(427, count, coordinateSpace, SValueCallback { (it as? SExpr)?.let { e -> perform(cgValue(e) as CGPoint) } })
 
 /**
- * SwiftUI `View.onLongTouchGesture(minimumDuration:perform:onTouchingChanged:)`
+ * SwiftUI `View.overlay(_:in:fillStyle:)`
  *
  * ```swift
- * nonisolated func onLongTouchGesture(minimumDuration: Double = 0.5, perform action: @escaping () -> Void, onTouchingChanged: ((Bool) -> Void)? = nil) -> some View
- * ```
- * Availability: iOS: unavailable (no-op), macOS: unavailable (no-op), tvOS 17.0+, watchOS: unavailable (no-op)
- */
-@HiddenFromObjC
-public fun Modifier.onLongTouchGesture(minimumDuration: Double = 0.5, onTouchingChanged: ((Boolean) -> Unit)? = null, perform: () -> Unit): Modifier = element(416, minimumDuration, SAction(perform), onTouchingChanged?.let { f -> SValueCallback { f(it as Boolean) } })
-
-/**
- * SwiftUI `View.onPencilSqueeze(perform:)`
- *
- * ```swift
- * nonisolated func onPencilSqueeze(perform action: @escaping (PencilSqueezeGesturePhase) -> Void) -> some View
- * ```
- * Availability: iOS 17.5+, macOS 14.5+, tvOS: unavailable (no-op), watchOS: unavailable (no-op)
- */
-@HiddenFromObjC
-public fun Modifier.onPencilSqueeze(perform: (PencilSqueezeGesturePhase) -> Unit): Modifier = element(420, SValueCallback { (it as? SExpr)?.let { e -> perform(PencilSqueezeGesturePhase(e.id, e.args)) } })
-
-/**
- * SwiftUI `View.onSubmit(of:_:)`
- *
- * ```swift
- * nonisolated func onSubmit(of triggers: SubmitTriggers = .text, _ action: @escaping () -> Void) -> some View
+ * nonisolated func overlay<S, T>(_ style: S, in shape: T, fillStyle: FillStyle = FillStyle()) -> some View where S : ShapeStyle, T : Shape
  * ```
  * Availability: iOS 17.0+, macOS 14.0+, tvOS 17.0+, watchOS 10.0+
  */
 @HiddenFromObjC
-public fun Modifier.onSubmit(triggers: SubmitTriggers = SubmitTriggers.text, action: () -> Unit): Modifier = element(424, triggers, SAction(action))
-
-/**
- * SwiftUI `View.onTapGesture(count:perform:)`
- *
- * ```swift
- * nonisolated func onTapGesture(count: Int = 1, perform action: @escaping () -> Void) -> some View
- * ```
- * Availability: iOS 17.0+, macOS 14.0+, tvOS 17.0+, watchOS 10.0+
- */
-@HiddenFromObjC
-public fun Modifier.onTapGesture(count: Int = 1, perform: () -> Unit): Modifier = element(428, count, SAction(perform))
-
-/**
- * SwiftUI `View.overlay(alignment:content:)`
- *
- * ```swift
- * nonisolated func overlay<V>(alignment: Alignment = .center, @ContentBuilder content: () -> V) -> some View where V : View
- * ```
- * Availability: iOS 17.0+, macOS 14.0+, tvOS 17.0+, watchOS 10.0+
- */
-@HiddenFromObjC
-public fun Modifier.overlay(alignment: Alignment = Alignment.center, content: @Composable () -> Unit): Modifier = element(433, alignment, slotContent(content))
+public fun Modifier.overlay(style: ShapeStyle, shape: Shape, fillStyle: FillStyle = FillStyle()): Modifier = element(432, style, shape, fillStyle)
 
 /**
  * SwiftUI `View.padding(_:)`
  *
  * ```swift
- * nonisolated func padding(_ length: CGFloat) -> some View
+ * nonisolated func padding(_ insets: EdgeInsets) -> some View
  * ```
  * Availability: iOS 17.0+, macOS 14.0+, tvOS 17.0+, watchOS 10.0+
  */
 @HiddenFromObjC
-public fun Modifier.padding(length: Double): Modifier = element(437, length)
+public fun Modifier.padding(insets: EdgeInsets): Modifier = element(436, insets)
 
 /**
- * SwiftUI `View.persistentSystemOverlays(_:)`
+ * SwiftUI `View.paletteSelectionEffect(_:)`
  *
  * ```swift
- * nonisolated func persistentSystemOverlays(_ visibility: Visibility) -> some View
- * ```
- * Availability: iOS 17.0+, macOS 14.0+, tvOS 17.0+, watchOS 10.0+
- */
-@HiddenFromObjC
-public fun Modifier.persistentSystemOverlays(visibility: Visibility): Modifier = element(441, visibility)
-
-/**
- * SwiftUI `View.popover(isPresented:attachmentAnchor:arrowEdge:content:)`
- *
- * ```swift
- * @export(implementation) nonisolated func popover<Content>(isPresented: Binding<Bool>, attachmentAnchor: PopoverAttachmentAnchor = .rect(.bounds), arrowEdge: Edge? = nil, @ContentBuilder content: @escaping () -> Content) -> some View where Content : View
+ * nonisolated func paletteSelectionEffect(_ effect: PaletteSelectionEffect) -> some View
  * ```
  * Availability: iOS 17.0+, macOS 14.0+, tvOS: unavailable (no-op), watchOS: unavailable (no-op)
  */
 @HiddenFromObjC
-public fun Modifier.popover(isPresented: Boolean, onIsPresentedChange: (Boolean) -> Unit, attachmentAnchor: PopoverAttachmentAnchor? = null, arrowEdge: Edge? = null, content: @Composable () -> Unit): Modifier = element(445, isPresented, SValueCallback { onIsPresentedChange(it as Boolean) }, attachmentAnchor, arrowEdge, slotContent(content))
+public fun Modifier.paletteSelectionEffect(effect: PaletteSelectionEffect): Modifier = element(440, effect)
 
 /**
- * SwiftUI `View.presentationBackground(_:)`
+ * SwiftUI `View.pointerVisibility(_:)`
  *
  * ```swift
- * nonisolated func presentationBackground<S>(_ style: S) -> some View where S : ShapeStyle
- * ```
- * Availability: iOS 17.0+, macOS 14.0+, tvOS 17.0+, watchOS 10.0+
- */
-@HiddenFromObjC
-public fun Modifier.presentationBackground(style: ShapeStyle): Modifier = element(449, style)
-
-/**
- * SwiftUI `View.presentationCompactAdaptation(horizontal:vertical:)`
- *
- * ```swift
- * nonisolated func presentationCompactAdaptation(horizontal horizontalAdaptation: PresentationAdaptation, vertical verticalAdaptation: PresentationAdaptation) -> some View
- * ```
- * Availability: iOS 17.0+, macOS 14.0+, tvOS 17.0+, watchOS 10.0+
- */
-@HiddenFromObjC
-public fun Modifier.presentationCompactAdaptation(horizontal: PresentationAdaptation, vertical: PresentationAdaptation): Modifier = element(453, horizontal, vertical)
-
-/**
- * SwiftUI `View.presentationDragIndicator(_:)`
- *
- * ```swift
- * nonisolated func presentationDragIndicator(_ visibility: Visibility) -> some View
- * ```
- * Availability: iOS 17.0+, macOS 14.0+, tvOS 17.0+, watchOS 10.0+
- */
-@HiddenFromObjC
-public fun Modifier.presentationDragIndicator(visibility: Visibility): Modifier = element(457, visibility)
-
-/**
- * SwiftUI `View.presentedWindowStyle(_:)`
- *
- * ```swift
- * nonisolated func presentedWindowStyle<S>(_ style: S) -> some View where S : WindowStyle
- * ```
- * Availability: iOS: unavailable (no-op), macOS 14.0+, tvOS: unavailable (no-op), watchOS: unavailable (no-op)
- */
-@HiddenFromObjC
-public fun Modifier.presentedWindowStyle(style: WindowStyle): Modifier = element(461, style)
-
-/**
- * SwiftUI `View.projectionEffect(_:)`
- *
- * ```swift
- * nonisolated func projectionEffect(_ transform: ProjectionTransform) -> some View
- * ```
- * Availability: iOS 17.0+, macOS 14.0+, tvOS 17.0+, watchOS 10.0+
- */
-@HiddenFromObjC
-public fun Modifier.projectionEffect(transform: ProjectionTransform): Modifier = element(468, transform)
-
-/**
- * SwiftUI `View.replaceDisabled(_:)`
- *
- * ```swift
- * nonisolated func replaceDisabled(_ isDisabled: Bool = true) -> some View
- * ```
- * Availability: iOS 17.0+, macOS 26.0+, tvOS: unavailable (no-op), watchOS: unavailable (no-op)
- */
-@HiddenFromObjC
-public fun Modifier.replaceDisabled(isDisabled: Boolean = true): Modifier = element(472, isDisabled)
-
-/**
- * SwiftUI `View.safeAreaInset(edge:alignment:spacing:content:)`
- *
- * ```swift
- * nonisolated func safeAreaInset<V>(edge: VerticalEdge, alignment: HorizontalAlignment = .center, spacing: CGFloat? = nil, @ContentBuilder content: () -> V) -> some View where V : View
- * ```
- * Availability: iOS 17.0+, macOS 14.0+, tvOS 17.0+, watchOS 10.0+
- */
-@HiddenFromObjC
-public fun Modifier.safeAreaInset(edge: VerticalEdge, alignment: HorizontalAlignment = HorizontalAlignment.center, spacing: Double? = null, content: @Composable () -> Unit): Modifier = element(476, edge, alignment, spacing, slotContent(content))
-
-/**
- * SwiftUI `View.safeAreaPadding(_:_:)`
- *
- * ```swift
- * @export(implementation) nonisolated func safeAreaPadding(_ edges: Edge.Set = .all, _ length: CGFloat? = nil) -> some View
- * ```
- * Availability: iOS 17.0+, macOS 14.0+, tvOS 17.0+, watchOS 10.0+
- */
-@HiddenFromObjC
-public fun Modifier.safeAreaPadding(edges: Edge.Set = Edge.Set.all, length: Double? = null): Modifier = element(480, edges, length)
-
-/**
- * SwiftUI `View.scaleEffect(x:y:anchor:)`
- *
- * ```swift
- * nonisolated func scaleEffect(x: CGFloat = 1.0, y: CGFloat = 1.0, anchor: UnitPoint = .center) -> some View
- * ```
- * Availability: iOS 17.0+, macOS 14.0+, tvOS 17.0+, watchOS 10.0+
- */
-@HiddenFromObjC
-public fun Modifier.scaleEffect(x: Double = 1.0, y: Double = 1.0, anchor: UnitPoint = UnitPoint.center): Modifier = element(484, x, y, anchor)
-
-/**
- * SwiftUI `View.scenePadding(_:edges:)`
- *
- * ```swift
- * nonisolated func scenePadding(_ padding: ScenePadding, edges: Edge.Set = .all) -> some View
- * ```
- * Availability: iOS 17.0+, macOS 14.0+, tvOS 17.0+, watchOS 10.0+
- */
-@HiddenFromObjC
-public fun Modifier.scenePadding(padding: ScenePadding, edges: Edge.Set = Edge.Set.all): Modifier = element(488, padding, edges)
-
-/**
- * SwiftUI `View.scrollDisabled(_:)`
- *
- * ```swift
- * nonisolated func scrollDisabled(_ disabled: Bool) -> some View
- * ```
- * Availability: iOS 17.0+, macOS 14.0+, tvOS 17.0+, watchOS 10.0+
- */
-@HiddenFromObjC
-public fun Modifier.scrollDisabled(disabled: Boolean): Modifier = element(492, disabled)
-
-/**
- * SwiftUI `View.scrollIndicators(_:axes:)`
- *
- * ```swift
- * nonisolated func scrollIndicators(_ visibility: ScrollIndicatorVisibility, axes: Axis.Set = [.vertical, .horizontal]) -> some View
- * ```
- * Availability: iOS 17.0+, macOS 14.0+, tvOS 17.0+, watchOS 10.0+
- */
-@HiddenFromObjC
-public fun Modifier.scrollIndicators(visibility: ScrollIndicatorVisibility, axes: Axis.Set? = null): Modifier = element(496, visibility, axes)
-
-/**
- * SwiftUI `View.scrollPosition(id:anchor:)`
- *
- * ```swift
- * nonisolated func scrollPosition(id: Binding<(some Hashable)?>, anchor: UnitPoint? = nil) -> some View
- * ```
- * Availability: iOS 17.0+, macOS 14.0+, tvOS 17.0+, watchOS 10.0+
- */
-@HiddenFromObjC
-public fun Modifier.scrollPosition(id: Any?, onIdChange: (Any?) -> Unit, anchor: UnitPoint? = null): Modifier = element(500, id, SValueCallback { onIdChange(it as Any?) }, anchor)
-
-/**
- * SwiftUI `View.searchDictationBehavior(_:)`
- *
- * ```swift
- * nonisolated func searchDictationBehavior(_ dictationBehavior: TextInputDictationBehavior) -> some View
- * ```
- * Availability: iOS 17.0+, macOS: unavailable (no-op), tvOS: unavailable (no-op), watchOS: unavailable (no-op)
- */
-@HiddenFromObjC
-public fun Modifier.searchDictationBehavior(dictationBehavior: TextInputDictationBehavior): Modifier = element(504, dictationBehavior)
-
-/**
- * SwiftUI `View.searchSuggestions(_:)`
- *
- * ```swift
- * nonisolated func searchSuggestions<S>(@ContentBuilder _ suggestions: () -> S) -> some View where S : View
- * ```
- * Availability: iOS 17.0+, macOS 14.0+, tvOS 17.0+, watchOS 10.0+
- */
-@HiddenFromObjC
-public fun Modifier.searchSuggestions(suggestions: @Composable () -> Unit): Modifier = element(508, slotContent(suggestions))
-
-/**
- * SwiftUI `View.searchable(text:placement:prompt:)`
- *
- * ```swift
- * nonisolated func searchable<S>(text: Binding<String>, placement: SearchFieldPlacement = .automatic, prompt: S) -> some View where S : StringProtocol
- * ```
- * Availability: iOS 17.0+, macOS 14.0+, tvOS 17.0+, watchOS 10.0+
- */
-@HiddenFromObjC
-public fun Modifier.searchable(text: String, onTextChange: (String) -> Unit, placement: SearchFieldPlacement = SearchFieldPlacement.automatic, prompt: String): Modifier = element(518, text, SValueCallback { onTextChange(it as String) }, placement, prompt)
-
-/**
- * SwiftUI `View.selectionDisabled(_:)`
- *
- * ```swift
- * @export(implementation) nonisolated func selectionDisabled(_ isDisabled: Bool = true) -> some View
- * ```
- * Availability: iOS 17.0+, macOS 14.0+, tvOS 17.0+, watchOS 10.0+
- */
-@HiddenFromObjC
-public fun Modifier.selectionDisabled(isDisabled: Boolean = true): Modifier = element(525, isDisabled)
-
-/**
- * SwiftUI `View.sliderThumbVisibility(_:)`
- *
- * ```swift
- * nonisolated func sliderThumbVisibility(_ visibility: Visibility) -> some View
- * ```
- * Availability: iOS 26.0+, macOS 26.0+, tvOS: unavailable (no-op), watchOS 26.0+
- */
-@HiddenFromObjC
-public fun Modifier.sliderThumbVisibility(visibility: Visibility): Modifier = element(529, visibility)
-
-/**
- * SwiftUI `View.speechSpellsOutCharacters(_:)`
- *
- * ```swift
- * nonisolated func speechSpellsOutCharacters(_ value: Bool = true) -> some View
- * ```
- * Availability: iOS 17.0+, macOS 14.0+, tvOS 17.0+, watchOS 10.0+
- */
-@HiddenFromObjC
-public fun Modifier.speechSpellsOutCharacters(value: Boolean = true): Modifier = element(533, value)
-
-/**
- * SwiftUI `View.splitArrangementLayoutSize(minWidth:idealWidth:maxWidth:minHeight:idealHeight:maxHeight:)`
- *
- * ```swift
- * nonisolated func splitArrangementLayoutSize(minWidth: CGFloat? = nil, idealWidth: CGFloat? = nil, maxWidth: CGFloat? = nil, minHeight: CGFloat? = nil, idealHeight: CGFloat? = nil, maxHeight: CGFloat? = nil) -> some View
- * ```
- * Availability: iOS 27.1+, macOS 27.1+, tvOS 27.1+, watchOS 27.1+
- */
-@HiddenFromObjC
-public fun Modifier.splitArrangementLayoutSize(minWidth: Double? = null, idealWidth: Double? = null, maxWidth: Double? = null, minHeight: Double? = null, idealHeight: Double? = null, maxHeight: Double? = null): Modifier = element(537, minWidth, idealWidth, maxWidth, minHeight, idealHeight, maxHeight)
-
-/**
- * SwiftUI `View.strikethrough(_:pattern:color:)`
- *
- * ```swift
- * nonisolated func strikethrough(_ isActive: Bool = true, pattern: Text.LineStyle.Pattern = .solid, color: Color? = nil) -> some View
- * ```
- * Availability: iOS 17.0+, macOS 14.0+, tvOS 17.0+, watchOS 10.0+
- */
-@HiddenFromObjC
-public fun Modifier.strikethrough(isActive: Boolean = true, pattern: Text.LineStyle.Pattern = Text.LineStyle.Pattern.solid, color: Color? = null): Modifier = element(541, isActive, pattern, color)
-
-/**
- * SwiftUI `View.swipeActions(edge:allowsFullSwipe:content:onPresentationChanged:)`
- *
- * ```swift
- * nonisolated func swipeActions(edge: HorizontalEdge = .trailing, allowsFullSwipe: Bool = true, @ContentBuilder content: () -> some View, onPresentationChanged: @escaping (Bool) -> Void) -> some View
- * ```
- * Availability: iOS 27.0+, macOS 27.0+, tvOS: unavailable (no-op), watchOS 27.0+
- */
-@HiddenFromObjC
-public fun Modifier.swipeActions(edge: HorizontalEdge = HorizontalEdge.trailing, allowsFullSwipe: Boolean = true, content: @Composable () -> Unit, onPresentationChanged: (Boolean) -> Unit): Modifier = element(545, edge, allowsFullSwipe, slotContent(content), SValueCallback { onPresentationChanged(it as Boolean) })
-
-/**
- * SwiftUI `View.symbolRenderingMode(_:)`
- *
- * ```swift
- * nonisolated func symbolRenderingMode(_ mode: SymbolRenderingMode?) -> some View
- * ```
- * Availability: iOS 17.0+, macOS 14.0+, tvOS 17.0+, watchOS 10.0+
- */
-@HiddenFromObjC
-public fun Modifier.symbolRenderingMode(mode: SymbolRenderingMode?): Modifier = element(549, mode)
-
-/**
- * SwiftUI `View.tabItem(_:)`
- *
- * ```swift
- * nonisolated func tabItem<V>(@ContentBuilder _ label: () -> V) -> some View where V : View
- * ```
- * Availability: iOS 17.0+, macOS 14.0+, tvOS 17.0+, watchOS 10.0+
- */
-@HiddenFromObjC
-public fun Modifier.tabItem(label: @Composable () -> Unit): Modifier = element(553, slotContent(label))
-
-/**
- * SwiftUI `View.tabViewSidebarBottomBar(content:)`
- *
- * ```swift
- * nonisolated func tabViewSidebarBottomBar<Content>(@ContentBuilder content: () -> Content) -> some View where Content : View
- * ```
- * Availability: iOS 18.0+, macOS 15.0+, tvOS: unavailable (no-op), watchOS: unavailable (no-op)
- */
-@HiddenFromObjC
-public fun Modifier.tabViewSidebarBottomBar(content: @Composable () -> Unit): Modifier = element(557, slotContent(content))
-
-/**
- * SwiftUI `View.tableColumnHeaders(_:)`
- *
- * ```swift
- * nonisolated func tableColumnHeaders(_ visibility: Visibility) -> some View
- * ```
- * Availability: iOS 17.0+, macOS 14.0+, tvOS: unavailable (no-op), watchOS: unavailable (no-op)
- */
-@HiddenFromObjC
-public fun Modifier.tableColumnHeaders(visibility: Visibility): Modifier = element(561, visibility)
-
-/**
- * SwiftUI `View.task(name:priority:file:line:_:)`
- *
- * ```swift
- * @export(implementation) nonisolated func task(name: String? = nil, priority: TaskPriority = .userInitiated, file: String = #fileID, line: Int = #line, _ action: sending @escaping @isolated(any) () async -> Void) -> some View
- * ```
- * Availability: iOS 17.0+, macOS 14.0+, tvOS 17.0+, watchOS 10.0+
- */
-@HiddenFromObjC
-public fun Modifier.task(name: String? = null, file: String? = null, line: Int? = null, action: suspend () -> Unit): Modifier = element(565, name, file, line, SAsyncAction(action))
-
-/**
- * SwiftUI `View.textInputAutocapitalization(_:)`
- *
- * ```swift
- * nonisolated func textInputAutocapitalization(_ autocapitalization: TextInputAutocapitalization?) -> some View
- * ```
- * Availability: iOS 17.0+, macOS: unavailable (no-op), tvOS 17.0+, watchOS 10.0+
- */
-@HiddenFromObjC
-public fun Modifier.textInputAutocapitalization(autocapitalization: TextInputAutocapitalization?): Modifier = element(569, autocapitalization)
-
-/**
- * SwiftUI `View.textInputSuggestions(_:)`
- *
- * ```swift
- * nonisolated func textInputSuggestions<S>(@ContentBuilder _ suggestions: () -> S) -> some View where S : View
+ * nonisolated func pointerVisibility(_ visibility: Visibility) -> some View
  * ```
  * Availability: iOS: unavailable (no-op), macOS 15.0+, tvOS: unavailable (no-op), watchOS: unavailable (no-op)
  */
 @HiddenFromObjC
-public fun Modifier.textInputSuggestions(suggestions: @Composable () -> Unit): Modifier = element(573, slotContent(suggestions))
+public fun Modifier.pointerVisibility(visibility: Visibility): Modifier = element(444, visibility)
 
 /**
- * SwiftUI `View.tint(_:)`
+ * SwiftUI `View.preferredColorScheme(_:)`
  *
  * ```swift
- * nonisolated func tint(_ tint: Color?) -> some View
+ * nonisolated func preferredColorScheme(_ colorScheme: ColorScheme?) -> some View
  * ```
  * Availability: iOS 17.0+, macOS 14.0+, tvOS 17.0+, watchOS 10.0+
  */
 @HiddenFromObjC
-public fun Modifier.tint(tint: Color?): Modifier = element(577, tint)
+public fun Modifier.preferredColorScheme(colorScheme: ColorScheme?): Modifier = element(448, colorScheme)
 
 /**
- * SwiftUI `View.toolbar(removing:)`
+ * SwiftUI `View.presentationCompactAdaptation(_:)`
  *
  * ```swift
- * nonisolated func toolbar(removing defaultItemKind: ToolbarDefaultItemKind?) -> some View
+ * nonisolated func presentationCompactAdaptation(_ adaptation: PresentationAdaptation) -> some View
  * ```
  * Availability: iOS 17.0+, macOS 14.0+, tvOS 17.0+, watchOS 10.0+
  */
 @HiddenFromObjC
-public fun Modifier.toolbar(removing: ToolbarDefaultItemKind?): Modifier = element(581, removing)
+public fun Modifier.presentationCompactAdaptation(adaptation: PresentationAdaptation): Modifier = element(452, adaptation)
 
 /**
- * SwiftUI `View.toolbarColorScheme(_:for:)`
+ * SwiftUI `View.presentationDetents(_:)`
  *
  * ```swift
- * nonisolated func toolbarColorScheme(_ colorScheme: ColorScheme?, for bars: ToolbarPlacement...) -> some View
+ * nonisolated func presentationDetents(_ detents: Set<PresentationDetent>) -> some View
  * ```
  * Availability: iOS 17.0+, macOS 14.0+, tvOS 17.0+, watchOS 10.0+
  */
 @HiddenFromObjC
-public fun Modifier.toolbarColorScheme(colorScheme: ColorScheme?, bars: ToolbarPlacement): Modifier = element(585, colorScheme, bars)
+public fun Modifier.presentationDetents(detents: Set<PresentationDetent>): Modifier = element(456, detents.toList())
 
 /**
- * SwiftUI `View.toolbarMinimizationRestoration(_:for:)`
+ * SwiftUI `View.presentationSizing(_:)`
  *
  * ```swift
- * nonisolated func toolbarMinimizationRestoration(_ restoration: ToolbarMinimizationRestoration, for bars: ToolbarPlacement...) -> some View
+ * nonisolated func presentationSizing(_ sizing: some PresentationSizing) -> some View
  * ```
- * Availability: iOS 27.0+, macOS 27.0+, tvOS 27.0+, watchOS 27.0+
+ * Availability: iOS 18.0+, macOS 15.0+, tvOS 18.0+, watchOS 11.0+
  */
 @HiddenFromObjC
-public fun Modifier.toolbarMinimizationRestoration(restoration: ToolbarMinimizationRestoration, bars: ToolbarPlacement): Modifier = element(589, restoration, bars)
+public fun Modifier.presentationSizing(sizing: PresentationSizing): Modifier = element(460, sizing)
 
 /**
- * SwiftUI `View.toolbarTitleAlignment(_:)`
+ * SwiftUI `View.progressViewStyle(_:)`
  *
  * ```swift
- * nonisolated func toolbarTitleAlignment(_ alignment: ToolbarTitleAlignment) -> some View
- * ```
- * Availability: iOS 27.2+, macOS: unavailable (no-op), tvOS: unavailable (no-op), watchOS: unavailable (no-op)
- */
-@HiddenFromObjC
-public fun Modifier.toolbarTitleAlignment(alignment: ToolbarTitleAlignment): Modifier = element(593, alignment)
-
-/**
- * SwiftUI `View.toolbarVerticalCompressionBehavior(_:)`
- *
- * ```swift
- * nonisolated func toolbarVerticalCompressionBehavior(_ behavior: ToolbarVerticalCompressionBehavior) -> some View
- * ```
- * Availability: iOS 27.1+, macOS 27.1+, tvOS 27.1+, watchOS 27.1+
- */
-@HiddenFromObjC
-public fun Modifier.toolbarVerticalCompressionBehavior(behavior: ToolbarVerticalCompressionBehavior): Modifier = element(597, behavior)
-
-/**
- * SwiftUI `View.touchBarItemPrincipal(_:)`
- *
- * ```swift
- * nonisolated func touchBarItemPrincipal(_ principal: Bool = true) -> some View
- * ```
- * Availability: iOS: unavailable (no-op), macOS 14.0+, tvOS: unavailable (no-op), watchOS: unavailable (no-op)
- */
-@HiddenFromObjC
-public fun Modifier.touchBarItemPrincipal(principal: Boolean = true): Modifier = element(602, principal)
-
-/**
- * SwiftUI `View.truncationMode(_:)`
- *
- * ```swift
- * nonisolated func truncationMode(_ mode: Text.TruncationMode) -> some View
+ * nonisolated func progressViewStyle<S>(_ style: S) -> some View where S : ProgressViewStyle
  * ```
  * Availability: iOS 17.0+, macOS 14.0+, tvOS 17.0+, watchOS 10.0+
  */
 @HiddenFromObjC
-public fun Modifier.truncationMode(mode: Text.TruncationMode): Modifier = element(606, mode)
+public fun Modifier.progressViewStyle(style: ProgressViewStyle): Modifier = element(467, style)
 
 /**
- * SwiftUI `View.unredacted()`
+ * SwiftUI `View.renameAction(_:)`
  *
  * ```swift
- * nonisolated func unredacted() -> some View
+ * nonisolated func renameAction(_ action: @escaping () -> Void) -> some View
  * ```
  * Availability: iOS 17.0+, macOS 14.0+, tvOS 17.0+, watchOS 10.0+
  */
 @HiddenFromObjC
-public fun Modifier.unredacted(): Modifier = element(614)
+public fun Modifier.renameAction(action: () -> Unit): Modifier = element(471, SAction(action))
 
 /**
- * SwiftUI `View.windowResizeAnchor(_:)`
+ * SwiftUI `View.safeAreaBar(edge:alignment:spacing:content:)`
  *
  * ```swift
- * nonisolated func windowResizeAnchor(_ anchor: UnitPoint?) -> some View
- * ```
- * Availability: iOS: unavailable (no-op), macOS 26.0+, tvOS: unavailable (no-op), watchOS: unavailable (no-op)
- */
-@HiddenFromObjC
-public fun Modifier.windowResizeAnchor(anchor: UnitPoint?): Modifier = element(618, anchor)
-
-/**
- * SwiftUI `View.writingToolsAffordanceVisibility(_:)`
- *
- * ```swift
- * nonisolated func writingToolsAffordanceVisibility(_ visibility: Visibility) -> some View
- * ```
- * Availability: iOS 18.4+, macOS 15.4+, tvOS 18.4+, watchOS 11.4+
- */
-@HiddenFromObjC
-public fun Modifier.writingToolsAffordanceVisibility(visibility: Visibility): Modifier = element(622, visibility)
-
-/**
- * SwiftUI `EnvironmentValues.colorScheme`
- *
- * ```swift
- * var colorScheme: ColorScheme { get set }
- * ```
- * Availability: iOS 17.0+, macOS 14.0+, tvOS 17.0+, watchOS 10.0+
- */
-@HiddenFromObjC
-public fun Modifier.environment(colorScheme: ColorScheme): Modifier = element(626, colorScheme)
-
-/**
- * SwiftUI `EnvironmentValues.sizeCategory`
- *
- * ```swift
- * var sizeCategory: ContentSizeCategory { get set }
- * ```
- * Availability: iOS 17.0+, macOS 14.0+, tvOS 17.0+, watchOS 10.0+
- */
-@HiddenFromObjC
-public fun Modifier.environment(sizeCategory: ContentSizeCategory): Modifier = element(630, sizeCategory)
-
-/**
- * SwiftUI `EnvironmentValues.backgroundStyle`
- *
- * ```swift
- * var backgroundStyle: AnyShapeStyle? { get set }
- * ```
- * Availability: iOS 17.0+, macOS 14.0+, tvOS 17.0+, watchOS 10.0+
- */
-@HiddenFromObjC
-public fun Modifier.environment(backgroundStyle: AnyShapeStyle?): Modifier = element(634, backgroundStyle)
-
-/**
- * SwiftUI `EnvironmentValues.headerProminence`
- *
- * ```swift
- * var headerProminence: Prominence { get set }
- * ```
- * Availability: iOS 17.0+, macOS 14.0+, tvOS 17.0+, watchOS 10.0+
- */
-@HiddenFromObjC
-public fun Modifier.environment(headerProminence: Prominence): Modifier = element(638, headerProminence)
-
-/**
- * SwiftUI `EnvironmentValues.verticalSizeClass`
- *
- * ```swift
- * var verticalSizeClass: UserInterfaceSizeClass? { get set }
- * ```
- * Availability: iOS 17.0+, macOS 14.0+, tvOS 17.0+, watchOS 10.0+
- */
-@HiddenFromObjC
-public fun Modifier.environment(verticalSizeClass: UserInterfaceSizeClass?): Modifier = element(642, verticalSizeClass)
-
-/**
- * SwiftUI `EnvironmentValues.minimumScaleFactor`
- *
- * ```swift
- * var minimumScaleFactor: CGFloat { get set }
- * ```
- * Availability: iOS 17.0+, macOS 14.0+, tvOS 17.0+, watchOS 10.0+
- */
-@Deprecated("Use environment(minimumScaleFactor = …)", level = DeprecationLevel.WARNING)
-@HiddenFromObjC
-public fun Modifier.environmentMinimumScaleFactor(minimumScaleFactor: Double): Modifier = element(646, minimumScaleFactor)
-
-/**
- * SwiftUI `EnvironmentValues.accessibilityEnabled`
- *
- * ```swift
- * var accessibilityEnabled: Bool { get set }
- * ```
- * Availability: iOS 17.0+, macOS 14.0+, tvOS 17.0+, watchOS 10.0+
- */
-@Deprecated("Use environment(accessibilityEnabled = …)", level = DeprecationLevel.WARNING)
-@HiddenFromObjC
-public fun Modifier.environmentAccessibilityEnabled(accessibilityEnabled: Boolean): Modifier = element(650, accessibilityEnabled)
-
-/**
- * SwiftUI `EnvironmentValues.multilineTextAlignment`
- *
- * ```swift
- * var multilineTextAlignment: TextAlignment { get set }
- * ```
- * Availability: iOS 17.0+, macOS 14.0+, tvOS 17.0+, watchOS 10.0+
- */
-@HiddenFromObjC
-public fun Modifier.environment(multilineTextAlignment: TextAlignment): Modifier = element(654, multilineTextAlignment)
-
-/**
- * SwiftUI `EnvironmentValues.symbolColorRenderingMode`
- *
- * ```swift
- * var symbolColorRenderingMode: SymbolColorRenderingMode? { get set }
+ * nonisolated func safeAreaBar(edge: HorizontalEdge, alignment: VerticalAlignment = .center, spacing: CGFloat? = nil, @ContentBuilder content: () -> some View) -> some View
  * ```
  * Availability: iOS 26.0+, macOS 26.0+, tvOS 26.0+, watchOS 26.0+
  */
 @HiddenFromObjC
-public fun Modifier.environment(symbolColorRenderingMode: SymbolColorRenderingMode?): Modifier = element(658, symbolColorRenderingMode)
+public fun Modifier.safeAreaBar(edge: HorizontalEdge, alignment: VerticalAlignment = VerticalAlignment.center, spacing: Double? = null, content: @Composable () -> Unit): Modifier = element(475, edge, alignment, spacing, slotContent(content))
 
 /**
- * SwiftUI `EnvironmentValues.textCase`
+ * SwiftUI `View.safeAreaPadding(_:)`
  *
  * ```swift
- * var textCase: Text.Case? { get set }
+ * @export(implementation) nonisolated func safeAreaPadding(_ length: CGFloat) -> some View
  * ```
  * Availability: iOS 17.0+, macOS 14.0+, tvOS 17.0+, watchOS 10.0+
  */
 @HiddenFromObjC
-public fun Modifier.environment(textCase: Text.Case?): Modifier = element(664, textCase)
+public fun Modifier.safeAreaPadding(length: Double): Modifier = element(479, length)
 
 /**
- * SwiftUI `EnvironmentValues.sidebarRowSize`
+ * SwiftUI `View.scaleEffect(_:anchor:)`
  *
  * ```swift
- * var sidebarRowSize: SidebarRowSize { get set }
+ * nonisolated func scaleEffect(_ s: CGFloat, anchor: UnitPoint = .center) -> some View
  * ```
  * Availability: iOS 17.0+, macOS 14.0+, tvOS 17.0+, watchOS 10.0+
  */
 @HiddenFromObjC
-public fun Modifier.environment(sidebarRowSize: SidebarRowSize): Modifier = element(669, sidebarRowSize)
+public fun Modifier.scaleEffect(s: Double, anchor: UnitPoint = UnitPoint.center): Modifier = element(483, s, anchor)
 
 /**
- * SwiftUI `EnvironmentValues.labelsVisibility`
+ * SwiftUI `View.scenePadding(_:)`
  *
  * ```swift
- * var labelsVisibility: Visibility { get set }
+ * nonisolated func scenePadding(_ edges: Edge.Set = .all) -> some View
+ * ```
+ * Availability: iOS 17.0+, macOS 14.0+, tvOS 17.0+, watchOS 10.0+
+ */
+@HiddenFromObjC
+public fun Modifier.scenePadding(edges: Edge.Set = Edge.Set.all): Modifier = element(487, edges)
+
+/**
+ * SwiftUI `View.scrollContentBackground(_:)`
+ *
+ * ```swift
+ * nonisolated func scrollContentBackground(_ visibility: Visibility) -> some View
+ * ```
+ * Availability: iOS 17.0+, macOS 14.0+, tvOS: unavailable (no-op), watchOS 10.0+
+ */
+@HiddenFromObjC
+public fun Modifier.scrollContentBackground(visibility: Visibility): Modifier = element(491, visibility)
+
+/**
+ * SwiftUI `View.scrollEdgeEffectStyle(_:for:)`
+ *
+ * ```swift
+ * nonisolated func scrollEdgeEffectStyle(_ style: ScrollEdgeEffectStyle?, for edges: Edge.Set) -> some View
+ * ```
+ * Availability: iOS 26.0+, macOS 26.0+, tvOS 26.0+, watchOS 26.0+
+ */
+@HiddenFromObjC
+public fun Modifier.scrollEdgeEffectStyle(style: ScrollEdgeEffectStyle?, edges: Edge.Set): Modifier = element(495, style, edges)
+
+/**
+ * SwiftUI `View.scrollInputBehavior(_:for:)`
+ *
+ * ```swift
+ * @MainActor @preconcurrency func scrollInputBehavior(_ behavior: ScrollInputBehavior, for input: ScrollInputKind) -> some View
  * ```
  * Availability: iOS 18.0+, macOS 15.0+, tvOS 18.0+, watchOS 11.0+
  */
 @HiddenFromObjC
-public fun Modifier.environment(labelsVisibility: Visibility): Modifier = element(673, labelsVisibility)
+public fun Modifier.scrollInputBehavior(behavior: ScrollInputBehavior, input: ScrollInputKind): Modifier = element(499, behavior, input)
 
 /**
- * SwiftUI `EnvironmentValues.toolbarTitleAlignment`
+ * SwiftUI `View.searchCompletion(_:)`
  *
  * ```swift
- * var toolbarTitleAlignment: ToolbarTitleAlignment { get set }
- * ```
- * Availability: iOS 27.2+, macOS 27.2+, tvOS 27.2+, watchOS 27.2+
- */
-@HiddenFromObjC
-public fun Modifier.environment(toolbarTitleAlignment: ToolbarTitleAlignment): Modifier = element(677, toolbarTitleAlignment)
-
-/**
- * SwiftUI `EnvironmentValues.defaultMinListHeaderHeight`
- *
- * ```swift
- * var defaultMinListHeaderHeight: CGFloat? { get set }
- * ```
- * Availability: iOS 17.0+, macOS 14.0+, tvOS 17.0+, watchOS 10.0+
- */
-@Deprecated("Use environment(defaultMinListHeaderHeight = …)", level = DeprecationLevel.WARNING)
-@HiddenFromObjC
-public fun Modifier.environmentDefaultMinListHeaderHeight(defaultMinListHeaderHeight: Double?): Modifier = element(681, defaultMinListHeaderHeight)
-
-/**
- * SwiftUI `EnvironmentValues.horizontalScrollBounceBehavior`
- *
- * ```swift
- * var horizontalScrollBounceBehavior: ScrollBounceBehavior { get set }
- * ```
- * Availability: iOS 17.0+, macOS 14.0+, tvOS 17.0+, watchOS 10.0+
- */
-@Deprecated("Use environment(horizontalScrollBounceBehavior = …)", level = DeprecationLevel.WARNING)
-@HiddenFromObjC
-public fun Modifier.environmentHorizontalScrollBounceBehavior(horizontalScrollBounceBehavior: ScrollBounceBehavior): Modifier = element(685, horizontalScrollBounceBehavior)
-
-/**
- * SwiftUI `EnvironmentValues.menuOrder`
- *
- * ```swift
- * var menuOrder: MenuOrder { get set }
+ * nonisolated func searchCompletion(_ completion: String) -> some View
  * ```
  * Availability: iOS 17.0+, macOS 14.0+, tvOS 17.0+, watchOS 10.0+
  */
 @HiddenFromObjC
-public fun Modifier.environment(menuOrder: MenuOrder): Modifier = element(689, menuOrder)
+public fun Modifier.searchCompletion(completion: String): Modifier = element(503, completion)
 
 /**
- * SwiftUI `Image.resizable(capInsets:resizingMode:)`
+ * SwiftUI `View.searchScopes(_:scopes:)`
  *
  * ```swift
- * func resizable(capInsets: EdgeInsets = EdgeInsets(), resizingMode: Image.ResizingMode = .stretch) -> Image
+ * nonisolated func searchScopes<V, S>(_ scope: Binding<V>, @ContentBuilder scopes: () -> S) -> some View where V : Hashable, S : View
  * ```
- * Availability: iOS 17.0+, macOS 14.0+, tvOS 17.0+, watchOS 10.0+
- * Applies to `Image` views only.
+ * Availability: iOS 17.0+, macOS 14.0+, tvOS 17.0+, watchOS: unavailable (no-op)
  */
 @HiddenFromObjC
-public fun Modifier.resizable(capInsets: EdgeInsets = EdgeInsets(), resizingMode: Image.ResizingMode = Image.ResizingMode.stretch): Modifier = element(693, capInsets, resizingMode)
-
-/**
- * SwiftUI `Text.underline(_:color:)`
- *
- * ```swift
- * nonisolated func underline(_ isActive: Bool = true, color: Color? = nil) -> Text
- * ```
- * Availability: iOS 17.0+, macOS 14.0+, tvOS 17.0+, watchOS 10.0+
- * Applies to `Text` views only.
- */
-@HiddenFromObjC
-public fun Modifier.underline(isActive: Boolean = true, color: Color? = null): Modifier = element(697, isActive, color)
-
-/**
- * SwiftUI `View.accessibilityAction(named:_:)`
- *
- * ```swift
- * nonisolated func accessibilityAction(named name: Text, _ handler: @escaping () -> Void) -> ModifiedContent<Self, AccessibilityAttachmentModifier>
- * ```
- * Availability: iOS 17.0+, macOS 14.0+, tvOS 17.0+, watchOS 10.0+
- */
-@Deprecated("Use accessibilityAction(named = …)", level = DeprecationLevel.WARNING)
-@HiddenFromObjC
-public fun Modifier.accessibilityActionNamed(named: String, handler: () -> Unit): Modifier = element(14, named, SAction(handler))
-
-/**
- * SwiftUI `View.accessibilityCustomContent(_:_:importance:)`
- *
- * ```swift
- * nonisolated func accessibilityCustomContent(_ key: AccessibilityCustomContentKey, _ valueKey: LocalizedStringKey, importance: AXCustomContent.Importance = .default) -> ModifiedContent<Self, AccessibilityAttachmentModifier>
- * ```
- * Availability: iOS 17.0+, macOS 14.0+, tvOS 17.0+, watchOS 10.0+
- */
-@HiddenFromObjC
-public fun Modifier.accessibilityCustomContent(key: AccessibilityCustomContentKey, valueKey: LocalizedKey): Modifier = element(28, key, valueKey.key)
-
-/**
- * SwiftUI `View.accessibilityDragPoint(_:description:isEnabled:)`
- *
- * ```swift
- * nonisolated func accessibilityDragPoint(_ point: UnitPoint, description: Text, isEnabled: Bool) -> ModifiedContent<Self, AccessibilityAttachmentModifier>
- * ```
- * Availability: iOS 18.0+, macOS 15.0+, tvOS: unavailable (no-op), watchOS: unavailable (no-op)
- */
-@Deprecated("Use accessibilityDragPoint(point = …)", level = DeprecationLevel.WARNING)
-@HiddenFromObjC
-public fun Modifier.accessibilityDragPointDescription(point: UnitPoint, description: String, isEnabled: Boolean): Modifier = element(43, point, description, isEnabled)
-
-/**
- * SwiftUI `View.accessibilityDropPoint(_:description:)`
- *
- * ```swift
- * nonisolated func accessibilityDropPoint(_ point: UnitPoint, description: LocalizedStringKey) -> ModifiedContent<Self, AccessibilityAttachmentModifier>
- * ```
- * Availability: iOS 17.0+, macOS 14.0+, tvOS: unavailable (no-op), watchOS: unavailable (no-op)
- */
-@HiddenFromObjC
-public fun Modifier.accessibilityDropPoint(point: UnitPoint, description: LocalizedKey): Modifier = element(48, point, description.key)
-
-/**
- * SwiftUI `View.accessibilityDropPoint(_:description:isEnabled:)`
- *
- * ```swift
- * @export(implementation) nonisolated func accessibilityDropPoint(_ point: UnitPoint, description: LocalizedStringResource, isEnabled: Bool) -> ModifiedContent<Self, AccessibilityAttachmentModifier>
- * ```
- * Availability: iOS 18.0+, macOS 15.0+, tvOS: unavailable (no-op), watchOS: unavailable (no-op)
- */
-@Deprecated("Use accessibilityDropPoint(point = …)", level = DeprecationLevel.WARNING)
-@HiddenFromObjC
-public fun Modifier.accessibilityDropPointDescription(point: UnitPoint, description: LocalizedKey, isEnabled: Boolean): Modifier = element(53, point, description.key, isEnabled)
-
-/**
- * SwiftUI `View.accessibilityHint(_:isEnabled:)`
- *
- * ```swift
- * nonisolated func accessibilityHint(_ hint: Text, isEnabled: Bool) -> ModifiedContent<Self, AccessibilityAttachmentModifier>
- * ```
- * Availability: iOS 18.0+, macOS 15.0+, tvOS 18.0+, watchOS 11.0+
- */
-@Deprecated("Use accessibilityHint(hint = …)", level = DeprecationLevel.WARNING)
-@HiddenFromObjC
-public fun Modifier.accessibilityHintIsEnabled(hint: String, isEnabled: Boolean): Modifier = element(63, hint, isEnabled)
-
-/**
- * SwiftUI `View.accessibilityLabel(_:)`
- *
- * ```swift
- * nonisolated func accessibilityLabel(_ labelKey: LocalizedStringKey) -> ModifiedContent<Self, AccessibilityAttachmentModifier>
- * ```
- * Availability: iOS 17.0+, macOS 14.0+, tvOS 17.0+, watchOS 10.0+
- */
-@HiddenFromObjC
-public fun Modifier.accessibilityLabel(labelKey: LocalizedKey): Modifier = element(73, labelKey.key)
-
-/**
- * SwiftUI `View.accessibilityLabel(_:isEnabled:)`
- *
- * ```swift
- * @export(implementation) nonisolated func accessibilityLabel(_ label: LocalizedStringResource, isEnabled: Bool) -> ModifiedContent<Self, AccessibilityAttachmentModifier>
- * ```
- * Availability: iOS 18.0+, macOS 15.0+, tvOS 18.0+, watchOS 11.0+
- */
-@Deprecated("Use accessibilityLabel(label = …)", level = DeprecationLevel.WARNING)
-@HiddenFromObjC
-public fun Modifier.accessibilityLabelIsEnabled(label: LocalizedKey, isEnabled: Boolean): Modifier = element(78, label.key, isEnabled)
-
-/**
- * SwiftUI `View.accessibilityValue(_:isEnabled:)`
- *
- * ```swift
- * nonisolated func accessibilityValue(_ valueKey: LocalizedStringKey, isEnabled: Bool) -> ModifiedContent<Self, AccessibilityAttachmentModifier>
- * ```
- * Availability: iOS 18.0+, macOS 15.0+, tvOS 18.0+, watchOS 11.0+
- */
-@HiddenFromObjC
-public fun Modifier.accessibilityValue(valueKey: LocalizedKey, isEnabled: Boolean): Modifier = element(100, valueKey.key, isEnabled)
-
-/**
- * SwiftUI `View.alert(_:isPresented:actions:)`
- *
- * ```swift
- * nonisolated func alert<A>(_ title: Text, isPresented: Binding<Bool>, @ContentBuilder actions: () -> A) -> some View where A : View
- * ```
- * Availability: iOS 17.0+, macOS 14.0+, tvOS 17.0+, watchOS 10.0+
- */
-@Deprecated("Use alert(title = …)", level = DeprecationLevel.WARNING)
-@HiddenFromObjC
-public fun Modifier.alertIsPresented(title: String, isPresented: Boolean, onIsPresentedChange: (Boolean) -> Unit, actions: @Composable () -> Unit): Modifier = element(106, title, isPresented, SValueCallback { onIsPresentedChange(it as Boolean) }, slotContent(actions))
-
-/**
- * SwiftUI `View.confirmationDialog(_:isPresented:titleVisibility:actions:)`
- *
- * ```swift
- * @export(implementation) nonisolated func confirmationDialog<A>(_ titleResource: LocalizedStringResource, isPresented: Binding<Bool>, titleVisibility: Visibility = .automatic, @ContentBuilder actions: () -> A) -> some View where A : View
- * ```
- * Availability: iOS 17.0+, macOS 14.0+, tvOS 17.0+, watchOS 10.0+
- */
-@Deprecated("Use confirmationDialog(titleResource = …)", level = DeprecationLevel.WARNING)
-@HiddenFromObjC
-public fun Modifier.confirmationDialogIsPresented(titleResource: LocalizedKey, isPresented: Boolean, onIsPresentedChange: (Boolean) -> Unit, titleVisibility: Visibility = Visibility.automatic, actions: @Composable () -> Unit): Modifier = element(160, titleResource.key, isPresented, SValueCallback { onIsPresentedChange(it as Boolean) }, titleVisibility, slotContent(actions))
-
-/**
- * SwiftUI `View.confirmationDialog(_:isPresented:titleVisibility:actions:message:)`
- *
- * ```swift
- * nonisolated func confirmationDialog<A, M>(_ title: Text, isPresented: Binding<Bool>, titleVisibility: Visibility = .automatic, @ContentBuilder actions: () -> A, @ContentBuilder message: () -> M) -> some View where A : View, M : View
- * ```
- * Availability: iOS 17.0+, macOS 14.0+, tvOS 17.0+, watchOS 10.0+
- */
-@Deprecated("Use confirmationDialog(title = …)", level = DeprecationLevel.WARNING)
-@HiddenFromObjC
-public fun Modifier.confirmationDialogIsPresented(title: String, isPresented: Boolean, onIsPresentedChange: (Boolean) -> Unit, titleVisibility: Visibility = Visibility.automatic, actions: @Composable () -> Unit, message: @Composable () -> Unit): Modifier = element(166, title, isPresented, SValueCallback { onIsPresentedChange(it as Boolean) }, titleVisibility, slotContent(actions), slotContent(message))
-
-/**
- * SwiftUI `View.dismissalConfirmationDialog(_:shouldPresent:actions:)`
- *
- * ```swift
- * nonisolated func dismissalConfirmationDialog<A>(_ titleKey: LocalizedStringKey, shouldPresent: Bool, @ContentBuilder actions: () -> A) -> some View where A : View
- * ```
- * Availability: iOS 27.0+, macOS 15.0+, tvOS: unavailable (no-op), watchOS: unavailable (no-op)
- */
-@HiddenFromObjC
-public fun Modifier.dismissalConfirmationDialog(titleKey: LocalizedKey, shouldPresent: Boolean, actions: @Composable () -> Unit): Modifier = element(218, titleKey.key, shouldPresent, slotContent(actions))
-
-/**
- * SwiftUI `View.dismissalConfirmationDialog(_:shouldPresent:actions:message:)`
- *
- * ```swift
- * @export(implementation) nonisolated func dismissalConfirmationDialog<A, M>(_ titleResource: LocalizedStringResource, shouldPresent: Bool, @ContentBuilder actions: () -> A, @ContentBuilder message: () -> M) -> some View where A : View, M : View
- * ```
- * Availability: iOS 27.0+, macOS 15.0+, tvOS: unavailable (no-op), watchOS: unavailable (no-op)
- */
-@Deprecated("Use dismissalConfirmationDialog(titleResource = …)", level = DeprecationLevel.WARNING)
-@HiddenFromObjC
-public fun Modifier.dismissalConfirmationDialogShouldPresent(titleResource: LocalizedKey, shouldPresent: Boolean, actions: @Composable () -> Unit, message: @Composable () -> Unit): Modifier = element(223, titleResource.key, shouldPresent, slotContent(actions), slotContent(message))
-
-/**
- * SwiftUI `View.fileDialogMessage(_:)`
- *
- * ```swift
- * nonisolated func fileDialogMessage(_ messageKey: LocalizedStringKey) -> some View
- * ```
- * Availability: iOS 17.0+, macOS 14.0+, tvOS: unavailable (no-op), watchOS: unavailable (no-op)
- */
-@HiddenFromObjC
-public fun Modifier.fileDialogMessage(messageKey: LocalizedKey): Modifier = element(251, messageKey.key)
-
-/**
- * SwiftUI `View.navigationTitle(_:)`
- *
- * ```swift
- * nonisolated func navigationTitle(_ titleKey: LocalizedStringKey) -> some View
- * ```
- * Availability: iOS 17.0+, macOS 14.0+, tvOS 17.0+, watchOS 10.0+
- */
-@HiddenFromObjC
-public fun Modifier.navigationTitle(titleKey: LocalizedKey): Modifier = element(391, titleKey.key)
+public fun Modifier.searchScopes(scope: Any, onScopeChange: (Any) -> Unit, scopes: @Composable () -> Unit): Modifier = element(507, scope, SValueCallback { onScopeChange(it as Any) }, slotContent(scopes))
 
 /**
  * SwiftUI `View.searchable(text:isPresented:placement:prompt:)`
  *
  * ```swift
- * @export(implementation) nonisolated func searchable(text: Binding<String>, isPresented: Binding<Bool>, placement: SearchFieldPlacement = .automatic, prompt: LocalizedStringResource) -> some View
+ * nonisolated func searchable<S>(text: Binding<String>, isPresented: Binding<Bool>, placement: SearchFieldPlacement = .automatic, prompt: S) -> some View where S : StringProtocol
  * ```
  * Availability: iOS 17.0+, macOS 14.0+, tvOS: unavailable (no-op), watchOS: unavailable (no-op)
  */
-@Deprecated("Use searchable(text = …)", level = DeprecationLevel.WARNING)
 @HiddenFromObjC
-public fun Modifier.searchableText(text: String, onTextChange: (String) -> Unit, isPresented: Boolean, onIsPresentedChange: (Boolean) -> Unit, placement: SearchFieldPlacement = SearchFieldPlacement.automatic, prompt: LocalizedKey): Modifier = element(513, text, SValueCallback { onTextChange(it as String) }, isPresented, SValueCallback { onIsPresentedChange(it as Boolean) }, placement, prompt.key)
+public fun Modifier.searchable(text: String, onTextChange: (String) -> Unit, isPresented: Boolean, onIsPresentedChange: (Boolean) -> Unit, placement: SearchFieldPlacement = SearchFieldPlacement.automatic, prompt: String): Modifier = element(514, text, SValueCallback { onTextChange(it as String) }, isPresented, SValueCallback { onIsPresentedChange(it as Boolean) }, placement, prompt)
 
 /**
- * SwiftUI `View.searchable(text:placement:prompt:suggestions:)`
+ * SwiftUI `View.sectionIndexLabel(_:)`
  *
  * ```swift
- * nonisolated func searchable<S>(text: Binding<String>, placement: SearchFieldPlacement = .automatic, prompt: Text? = nil, @ContentBuilder suggestions: () -> S) -> some View where S : View
+ * @export(implementation) nonisolated func sectionIndexLabel<S>(_ label: S?) -> some View where S : StringProtocol
+ * ```
+ * Availability: iOS 26.0+, macOS 26.0+, tvOS 26.0+, watchOS 26.0+
+ */
+@HiddenFromObjC
+public fun Modifier.sectionIndexLabel(label: String?): Modifier = element(524, label)
+
+/**
+ * SwiftUI `View.sheet(isPresented:onDismiss:content:)`
+ *
+ * ```swift
+ * nonisolated func sheet<Content>(isPresented: Binding<Bool>, onDismiss: (() -> Void)? = nil, @ContentBuilder content: @escaping () -> Content) -> some View where Content : View
+ * ```
+ * Availability: iOS 17.0+, macOS 14.0+, tvOS 17.0+, watchOS 10.0+
+ */
+@HiddenFromObjC
+public fun Modifier.sheet(isPresented: Boolean, onIsPresentedChange: (Boolean) -> Unit, onDismiss: (() -> Unit)? = null, content: @Composable () -> Unit): Modifier = element(528, isPresented, SValueCallback { onIsPresentedChange(it as Boolean) }, onDismiss?.let { SAction(it) }, slotContent(content))
+
+/**
+ * SwiftUI `View.speechAnnouncementsQueued(_:)`
+ *
+ * ```swift
+ * nonisolated func speechAnnouncementsQueued(_ value: Bool = true) -> some View
+ * ```
+ * Availability: iOS 17.0+, macOS 14.0+, tvOS 17.0+, watchOS 10.0+
+ */
+@HiddenFromObjC
+public fun Modifier.speechAnnouncementsQueued(value: Boolean = true): Modifier = element(532, value)
+
+/**
+ * SwiftUI `View.splitArrangementLayoutRatio(minHorizontal:idealHorizontal:maxHorizontal:minVertical:idealVertical:maxVertical:)`
+ *
+ * ```swift
+ * nonisolated func splitArrangementLayoutRatio(minHorizontal: CGFloat? = nil, idealHorizontal: CGFloat? = nil, maxHorizontal: CGFloat? = nil, minVertical: CGFloat? = nil, idealVertical: CGFloat? = nil, maxVertical: CGFloat? = nil) -> some View
+ * ```
+ * Availability: iOS 27.1+, macOS 27.1+, tvOS 27.1+, watchOS 27.1+
+ */
+@HiddenFromObjC
+public fun Modifier.splitArrangementLayoutRatio(minHorizontal: Double? = null, idealHorizontal: Double? = null, maxHorizontal: Double? = null, minVertical: Double? = null, idealVertical: Double? = null, maxVertical: Double? = null): Modifier = element(536, minHorizontal, idealHorizontal, maxHorizontal, minVertical, idealVertical, maxVertical)
+
+/**
+ * SwiftUI `View.statusBarHidden(_:)`
+ *
+ * ```swift
+ * @export(implementation) nonisolated func statusBarHidden(_ hidden: Bool = true) -> some View
+ * ```
+ * Availability: iOS 17.0+, macOS: unavailable (no-op), tvOS: unavailable (no-op), watchOS: unavailable (no-op)
+ */
+@HiddenFromObjC
+public fun Modifier.statusBarHidden(hidden: Boolean = true): Modifier = element(540, hidden)
+
+/**
+ * SwiftUI `View.swipeActions(edge:allowsFullSwipe:content:)`
+ *
+ * ```swift
+ * nonisolated func swipeActions<T>(edge: HorizontalEdge = .trailing, allowsFullSwipe: Bool = true, @ContentBuilder content: () -> T) -> some View where T : View
+ * ```
+ * Availability: iOS 17.0+, macOS 14.0+, tvOS: unavailable (no-op), watchOS 10.0+
+ */
+@HiddenFromObjC
+public fun Modifier.swipeActions(edge: HorizontalEdge = HorizontalEdge.trailing, allowsFullSwipe: Boolean = true, content: @Composable () -> Unit): Modifier = element(544, edge, allowsFullSwipe, slotContent(content))
+
+/**
+ * SwiftUI `View.symbolEffectsRemoved(_:)`
+ *
+ * ```swift
+ * @export(implementation) nonisolated func symbolEffectsRemoved(_ isEnabled: Bool = true) -> some View
+ * ```
+ * Availability: iOS 17.0+, macOS 14.0+, tvOS 17.0+, watchOS 10.0+
+ */
+@HiddenFromObjC
+public fun Modifier.symbolEffectsRemoved(isEnabled: Boolean = true): Modifier = element(548, isEnabled)
+
+/**
+ * SwiftUI `View.tabBarMinimizeBehavior(_:)`
+ *
+ * ```swift
+ * nonisolated func tabBarMinimizeBehavior(_ behavior: TabBarMinimizeBehavior) -> some View
+ * ```
+ * Availability: iOS 26.0+, macOS 26.0+, tvOS 26.0+, watchOS 26.0+
+ */
+@HiddenFromObjC
+public fun Modifier.tabBarMinimizeBehavior(behavior: TabBarMinimizeBehavior): Modifier = element(552, behavior)
+
+/**
+ * SwiftUI `View.tabViewSearchActivation(_:)`
+ *
+ * ```swift
+ * nonisolated func tabViewSearchActivation(_ activation: TabSearchActivation) -> some View
+ * ```
+ * Availability: iOS 26.0+, macOS 26.0+, tvOS: unavailable (no-op), watchOS: unavailable (no-op)
+ */
+@HiddenFromObjC
+public fun Modifier.tabViewSearchActivation(activation: TabSearchActivation): Modifier = element(556, activation)
+
+/**
+ * SwiftUI `View.tabViewStyle(_:)`
+ *
+ * ```swift
+ * nonisolated func tabViewStyle<S>(_ style: S) -> some View where S : TabViewStyle
+ * ```
+ * Availability: iOS 17.0+, macOS 14.0+, tvOS 17.0+, watchOS 10.0+
+ */
+@HiddenFromObjC
+public fun Modifier.tabViewStyle(style: TabViewStyle): Modifier = element(560, style)
+
+/**
+ * SwiftUI `View.task(id:name:priority:file:line:_:)`
+ *
+ * ```swift
+ * @export(implementation) nonisolated func task<T>(id: T, name: String? = nil, priority: TaskPriority = .userInitiated, file: String = #fileID, line: Int = #line, _ action: sending @escaping @isolated(any) () async -> Void) -> some View where T : Equatable
+ * ```
+ * Availability: iOS 17.0+, macOS 14.0+, tvOS 17.0+, watchOS 10.0+
+ */
+@HiddenFromObjC
+public fun Modifier.task(id: Any, name: String? = null, file: String? = null, line: Int? = null, action: suspend () -> Unit): Modifier = element(564, id, name, file, line, SAsyncAction(action))
+
+/**
+ * SwiftUI `View.textFieldStyle(_:)`
+ *
+ * ```swift
+ * nonisolated func textFieldStyle<S>(_ style: S) -> some View where S : TextFieldStyle
+ * ```
+ * Availability: iOS 17.0+, macOS 14.0+, tvOS 17.0+, watchOS 10.0+
+ */
+@HiddenFromObjC
+public fun Modifier.textFieldStyle(style: TextFieldStyle): Modifier = element(568, style)
+
+/**
+ * SwiftUI `View.textInputFormattingControlVisibility(_:for:)`
+ *
+ * ```swift
+ * nonisolated func textInputFormattingControlVisibility(_ visibility: Visibility, for placement: TextInputFormattingControlPlacement.Set) -> some View
+ * ```
+ * Availability: iOS 26.0+, macOS 26.0+, tvOS 26.0+, watchOS 26.0+
+ */
+@HiddenFromObjC
+public fun Modifier.textInputFormattingControlVisibility(visibility: Visibility, placement: TextInputFormattingControlPlacement.Set): Modifier = element(572, visibility, placement)
+
+/**
+ * SwiftUI `View.textSelectionAffinity(_:)`
+ *
+ * ```swift
+ * nonisolated func textSelectionAffinity(_ affinity: TextSelectionAffinity) -> some View
+ * ```
+ * Availability: iOS 18.0+, macOS 15.0+, tvOS 18.0+, watchOS 11.0+
+ */
+@HiddenFromObjC
+public fun Modifier.textSelectionAffinity(affinity: TextSelectionAffinity): Modifier = element(576, affinity)
+
+/**
+ * SwiftUI `View.toolbar(content:)`
+ *
+ * ```swift
+ * nonisolated func toolbar<Content>(@ContentBuilder content: () -> Content) -> some View where Content : View
+ * ```
+ * Availability: iOS 17.0+, macOS 14.0+, tvOS 17.0+, watchOS 10.0+
+ */
+@HiddenFromObjC
+public fun Modifier.toolbar(content: @Composable () -> Unit): Modifier = element(580, slotContent(content))
+
+/**
+ * SwiftUI `View.toolbarBackgroundVisibility(_:for:)`
+ *
+ * ```swift
+ * nonisolated func toolbarBackgroundVisibility(_ visibility: Visibility, for bars: ToolbarPlacement...) -> some View
+ * ```
+ * Availability: iOS 18.0+, macOS 15.0+, tvOS 18.0+, watchOS 11.0+
+ */
+@HiddenFromObjC
+public fun Modifier.toolbarBackgroundVisibility(visibility: Visibility, bars: ToolbarPlacement): Modifier = element(584, visibility, bars)
+
+/**
+ * SwiftUI `View.toolbarMinimizationBehavior(_:for:)`
+ *
+ * ```swift
+ * nonisolated func toolbarMinimizationBehavior(_ behavior: ToolbarMinimizationBehavior, for bars: ToolbarPlacement...) -> some View
+ * ```
+ * Availability: iOS 27.0+, macOS 27.0+, tvOS 27.0+, watchOS 27.0+
+ */
+@HiddenFromObjC
+public fun Modifier.toolbarMinimizationBehavior(behavior: ToolbarMinimizationBehavior, bars: ToolbarPlacement): Modifier = element(588, behavior, bars)
+
+/**
+ * SwiftUI `View.toolbarRole(_:)`
+ *
+ * ```swift
+ * nonisolated func toolbarRole(_ role: ToolbarRole) -> some View
+ * ```
+ * Availability: iOS 17.0+, macOS 14.0+, tvOS 17.0+, watchOS 10.0+
+ */
+@HiddenFromObjC
+public fun Modifier.toolbarRole(role: ToolbarRole): Modifier = element(592, role)
+
+/**
+ * SwiftUI `View.toolbarVerticalBehavior(_:)`
+ *
+ * ```swift
+ * nonisolated func toolbarVerticalBehavior(_ behavior: ToolbarVerticalBehavior) -> some View
+ * ```
+ * Availability: iOS 27.1+, macOS 27.1+, tvOS 27.1+, watchOS 27.1+
+ */
+@HiddenFromObjC
+public fun Modifier.toolbarVerticalBehavior(behavior: ToolbarVerticalBehavior): Modifier = element(596, behavior)
+
+/**
+ * SwiftUI `View.touchBarItemPresence(_:)`
+ *
+ * ```swift
+ * nonisolated func touchBarItemPresence(_ presence: TouchBarItemPresence) -> some View
+ * ```
+ * Availability: iOS: unavailable (no-op), macOS 14.0+, tvOS: unavailable (no-op), watchOS: unavailable (no-op)
+ */
+@HiddenFromObjC
+public fun Modifier.touchBarItemPresence(presence: TouchBarItemPresence): Modifier = element(601, presence)
+
+/**
+ * SwiftUI `View.transition(_:)`
+ *
+ * ```swift
+ * nonisolated func transition(_ t: AnyTransition) -> some View
+ * ```
+ * Availability: iOS 17.0+, macOS 14.0+, tvOS 17.0+, watchOS 10.0+
+ */
+@HiddenFromObjC
+public fun Modifier.transition(t: AnyTransition): Modifier = element(605, t)
+
+/**
+ * SwiftUI `View.underline(_:pattern:color:)`
+ *
+ * ```swift
+ * nonisolated func underline(_ isActive: Bool = true, pattern: Text.LineStyle.Pattern = .solid, color: Color? = nil) -> some View
+ * ```
+ * Availability: iOS 17.0+, macOS 14.0+, tvOS 17.0+, watchOS 10.0+
+ */
+@HiddenFromObjC
+public fun Modifier.underline(isActive: Boolean = true, pattern: Text.LineStyle.Pattern = Text.LineStyle.Pattern.solid, color: Color? = null): Modifier = element(613, isActive, pattern, color)
+
+/**
+ * SwiftUI `View.windowMinimizeBehavior(_:)`
+ *
+ * ```swift
+ * nonisolated func windowMinimizeBehavior(_ behavior: WindowInteractionBehavior) -> some View
+ * ```
+ * Availability: iOS: unavailable (no-op), macOS 15.0+, tvOS: unavailable (no-op), watchOS: unavailable (no-op)
+ */
+@HiddenFromObjC
+public fun Modifier.windowMinimizeBehavior(behavior: WindowInteractionBehavior): Modifier = element(617, behavior)
+
+/**
+ * SwiftUI `View.writingDirection(strategy:)`
+ *
+ * ```swift
+ * nonisolated func writingDirection(strategy: Text.WritingDirectionStrategy) -> some View
+ * ```
+ * Availability: iOS 26.0+, macOS 26.0+, tvOS 26.0+, watchOS 26.0+
+ */
+@HiddenFromObjC
+public fun Modifier.writingDirection(strategy: Text.WritingDirectionStrategy): Modifier = element(621, strategy)
+
+/**
+ * SwiftUI `EnvironmentValues.imageScale`
+ *
+ * ```swift
+ * var imageScale: Image.Scale { get set }
+ * ```
+ * Availability: iOS 17.0+, macOS 14.0+, tvOS 17.0+, watchOS 10.0+
+ */
+@HiddenFromObjC
+public fun Modifier.environment(imageScale: Image.Scale): Modifier = element(625, imageScale)
+
+/**
+ * SwiftUI `EnvironmentValues.displayScale`
+ *
+ * ```swift
+ * var displayScale: CGFloat { get set }
+ * ```
+ * Availability: iOS 17.0+, macOS 14.0+, tvOS 17.0+, watchOS 10.0+
+ */
+@Deprecated("Use environment(displayScale = …)", level = DeprecationLevel.WARNING)
+@HiddenFromObjC
+public fun Modifier.environmentDisplayScale(displayScale: Double): Modifier = element(629, displayScale)
+
+/**
+ * SwiftUI `EnvironmentValues.truncationMode`
+ *
+ * ```swift
+ * var truncationMode: Text.TruncationMode { get set }
+ * ```
+ * Availability: iOS 17.0+, macOS 14.0+, tvOS 17.0+, watchOS 10.0+
+ */
+@HiddenFromObjC
+public fun Modifier.environment(truncationMode: Text.TruncationMode): Modifier = element(633, truncationMode)
+
+/**
+ * SwiftUI `EnvironmentValues.allowsTightening`
+ *
+ * ```swift
+ * var allowsTightening: Bool { get set }
+ * ```
+ * Availability: iOS 17.0+, macOS 14.0+, tvOS 17.0+, watchOS 10.0+
+ */
+@Deprecated("Use environment(allowsTightening = …)", level = DeprecationLevel.WARNING)
+@HiddenFromObjC
+public fun Modifier.environmentAllowsTightening(allowsTightening: Boolean): Modifier = element(637, allowsTightening)
+
+/**
+ * SwiftUI `EnvironmentValues.contentTransition`
+ *
+ * ```swift
+ * var contentTransition: ContentTransition { get set }
+ * ```
+ * Availability: iOS 17.0+, macOS 14.0+, tvOS 17.0+, watchOS 10.0+
+ */
+@HiddenFromObjC
+public fun Modifier.environment(contentTransition: ContentTransition): Modifier = element(641, contentTransition)
+
+/**
+ * SwiftUI `EnvironmentValues.isLuminanceReduced`
+ *
+ * ```swift
+ * var isLuminanceReduced: Bool { get set }
+ * ```
+ * Availability: iOS 17.0+, macOS 14.0+, tvOS 17.0+, watchOS 10.0+
+ */
+@Deprecated("Use environment(isLuminanceReduced = …)", level = DeprecationLevel.WARNING)
+@HiddenFromObjC
+public fun Modifier.environmentIsLuminanceReduced(isLuminanceReduced: Boolean): Modifier = element(645, isLuminanceReduced)
+
+/**
+ * SwiftUI `EnvironmentValues.symbolRenderingMode`
+ *
+ * ```swift
+ * var symbolRenderingMode: SymbolRenderingMode? { get set }
+ * ```
+ * Availability: iOS 17.0+, macOS 14.0+, tvOS 17.0+, watchOS 10.0+
+ */
+@HiddenFromObjC
+public fun Modifier.environment(symbolRenderingMode: SymbolRenderingMode?): Modifier = element(649, symbolRenderingMode)
+
+/**
+ * SwiftUI `EnvironmentValues.splitArrangementAxis`
+ *
+ * ```swift
+ * var splitArrangementAxis: Axis? { get set }
+ * ```
+ * Availability: iOS 27.1+, macOS 27.1+, tvOS 27.1+, watchOS 27.1+
+ */
+@HiddenFromObjC
+public fun Modifier.environment(splitArrangementAxis: Axis?): Modifier = element(653, splitArrangementAxis)
+
+/**
+ * SwiftUI `EnvironmentValues.overlayArrangementZIndex`
+ *
+ * ```swift
+ * var overlayArrangementZIndex: Int { get set }
+ * ```
+ * Availability: iOS 27.1+, macOS 27.1+, tvOS 27.1+, watchOS 27.1+
+ */
+@HiddenFromObjC
+public fun Modifier.environment(overlayArrangementZIndex: Int): Modifier = element(657, overlayArrangementZIndex)
+
+/**
+ * SwiftUI `EnvironmentValues.font`
+ *
+ * ```swift
+ * var font: Font? { get set }
+ * ```
+ * Availability: iOS 17.0+, macOS 14.0+, tvOS 17.0+, watchOS 10.0+
+ */
+@HiddenFromObjC
+public fun Modifier.environment(font: Font?): Modifier = element(661, font)
+
+/**
+ * SwiftUI `EnvironmentValues.scenePhase`
+ *
+ * ```swift
+ * var scenePhase: ScenePhase { get set }
+ * ```
+ * Availability: iOS 17.0+, macOS 14.0+, tvOS 17.0+, watchOS 10.0+
+ */
+@HiddenFromObjC
+public fun Modifier.environment(scenePhase: ScenePhase): Modifier = element(668, scenePhase)
+
+/**
+ * SwiftUI `EnvironmentValues.isScrollEnabled`
+ *
+ * ```swift
+ * var isScrollEnabled: Bool { get set }
+ * ```
+ * Availability: iOS 17.0+, macOS 14.0+, tvOS 17.0+, watchOS 10.0+
+ */
+@Deprecated("Use environment(isScrollEnabled = …)", level = DeprecationLevel.WARNING)
+@HiddenFromObjC
+public fun Modifier.environmentIsScrollEnabled(isScrollEnabled: Boolean): Modifier = element(672, isScrollEnabled)
+
+/**
+ * SwiftUI `EnvironmentValues.textSelectionAffinity`
+ *
+ * ```swift
+ * var textSelectionAffinity: TextSelectionAffinity { get set }
+ * ```
+ * Availability: iOS 18.0+, macOS 15.0+, tvOS 18.0+, watchOS 11.0+
+ */
+@HiddenFromObjC
+public fun Modifier.environment(textSelectionAffinity: TextSelectionAffinity): Modifier = element(676, textSelectionAffinity)
+
+/**
+ * SwiftUI `EnvironmentValues.worldTrackingLimitations`
+ *
+ * ```swift
+ * var worldTrackingLimitations: Set<WorldTrackingLimitation> { get set }
+ * ```
+ * Availability: iOS: unavailable (no-op), macOS 26.0+, tvOS: unavailable (no-op), watchOS: unavailable (no-op)
+ */
+@HiddenFromObjC
+public fun Modifier.environment(worldTrackingLimitations: Set<WorldTrackingLimitation>): Modifier = element(680, worldTrackingLimitations.toList())
+
+/**
+ * SwiftUI `EnvironmentValues.verticalScrollBounceBehavior`
+ *
+ * ```swift
+ * var verticalScrollBounceBehavior: ScrollBounceBehavior { get set }
+ * ```
+ * Availability: iOS 17.0+, macOS 14.0+, tvOS 17.0+, watchOS 10.0+
+ */
+@HiddenFromObjC
+public fun Modifier.environment(verticalScrollBounceBehavior: ScrollBounceBehavior): Modifier = element(684, verticalScrollBounceBehavior)
+
+/**
+ * SwiftUI `EnvironmentValues.horizontalScrollIndicatorVisibility`
+ *
+ * ```swift
+ * var horizontalScrollIndicatorVisibility: ScrollIndicatorVisibility { get set }
+ * ```
+ * Availability: iOS 17.0+, macOS 14.0+, tvOS 17.0+, watchOS 10.0+
+ */
+@Deprecated("Use environment(horizontalScrollIndicatorVisibility = …)", level = DeprecationLevel.WARNING)
+@HiddenFromObjC
+public fun Modifier.environmentHorizontalScrollIndicatorVisibility(horizontalScrollIndicatorVisibility: ScrollIndicatorVisibility): Modifier = element(688, horizontalScrollIndicatorVisibility)
+
+/**
+ * SwiftUI `Image.renderingMode(_:)`
+ *
+ * ```swift
+ * func renderingMode(_ renderingMode: Image.TemplateRenderingMode?) -> Image
+ * ```
+ * Availability: iOS 17.0+, macOS 14.0+, tvOS 17.0+, watchOS 10.0+
+ * Applies to `Image` views only.
+ */
+@HiddenFromObjC
+public fun Modifier.renderingMode(renderingMode: Image.TemplateRenderingMode?): Modifier = element(692, renderingMode)
+
+/**
+ * SwiftUI `Text.italic()`
+ *
+ * ```swift
+ * nonisolated func italic() -> Text
+ * ```
+ * Availability: iOS 17.0+, macOS 14.0+, tvOS 17.0+, watchOS 10.0+
+ * Applies to `Text` views only.
+ */
+@HiddenFromObjC
+public fun Modifier.italic(): Modifier = element(696)
+
+/**
+ * SwiftUI `View.accessibilityCustomContent(_:_:importance:)`
+ *
+ * ```swift
+ * nonisolated func accessibilityCustomContent(_ labelKey: LocalizedStringKey, _ value: Text, importance: AXCustomContent.Importance = .default) -> ModifiedContent<Self, AccessibilityAttachmentModifier>
+ * ```
+ * Availability: iOS 17.0+, macOS 14.0+, tvOS 17.0+, watchOS 10.0+
+ */
+@HiddenFromObjC
+public fun Modifier.accessibilityCustomContent(labelKey: LocalizedKey, value: String): Modifier = element(32, labelKey.key, value)
+
+/**
+ * SwiftUI `View.accessibilityDragPoint(_:description:)`
+ *
+ * ```swift
+ * @export(implementation) nonisolated func accessibilityDragPoint(_ point: UnitPoint, description: LocalizedStringResource) -> ModifiedContent<Self, AccessibilityAttachmentModifier>
+ * ```
+ * Availability: iOS 17.0+, macOS 14.0+, tvOS: unavailable (no-op), watchOS: unavailable (no-op)
+ */
+@Deprecated("Use accessibilityDragPoint(point = …)", level = DeprecationLevel.WARNING)
+@HiddenFromObjC
+public fun Modifier.accessibilityDragPointDescription(point: UnitPoint, description: LocalizedKey): Modifier = element(41, point, description.key)
+
+/**
+ * SwiftUI `View.accessibilityDropPoint(_:description:)`
+ *
+ * ```swift
+ * nonisolated func accessibilityDropPoint(_ point: UnitPoint, description: Text) -> ModifiedContent<Self, AccessibilityAttachmentModifier>
+ * ```
+ * Availability: iOS 17.0+, macOS 14.0+, tvOS: unavailable (no-op), watchOS: unavailable (no-op)
+ */
+@Deprecated("Use accessibilityDropPoint(point = …)", level = DeprecationLevel.WARNING)
+@HiddenFromObjC
+public fun Modifier.accessibilityDropPointDescription(point: UnitPoint, description: String): Modifier = element(47, point, description)
+
+/**
+ * SwiftUI `View.accessibilityDropPoint(_:description:isEnabled:)`
+ *
+ * ```swift
+ * nonisolated func accessibilityDropPoint(_ point: UnitPoint, description: LocalizedStringKey, isEnabled: Bool) -> ModifiedContent<Self, AccessibilityAttachmentModifier>
+ * ```
+ * Availability: iOS 18.0+, macOS 15.0+, tvOS: unavailable (no-op), watchOS: unavailable (no-op)
+ */
+@HiddenFromObjC
+public fun Modifier.accessibilityDropPoint(point: UnitPoint, description: LocalizedKey, isEnabled: Boolean): Modifier = element(52, point, description.key, isEnabled)
+
+/**
+ * SwiftUI `View.accessibilityLabel(_:isEnabled:)`
+ *
+ * ```swift
+ * nonisolated func accessibilityLabel(_ labelKey: LocalizedStringKey, isEnabled: Bool) -> ModifiedContent<Self, AccessibilityAttachmentModifier>
+ * ```
+ * Availability: iOS 18.0+, macOS 15.0+, tvOS 18.0+, watchOS 11.0+
+ */
+@HiddenFromObjC
+public fun Modifier.accessibilityLabel(labelKey: LocalizedKey, isEnabled: Boolean): Modifier = element(77, labelKey.key, isEnabled)
+
+/**
+ * SwiftUI `View.accessibilityScrollStatus(_:isEnabled:)`
+ *
+ * ```swift
+ * @export(implementation) nonisolated func accessibilityScrollStatus(_ status: LocalizedStringResource, isEnabled: Bool = true) -> ModifiedContent<Self, AccessibilityAttachmentModifier>
+ * ```
+ * Availability: iOS 26.0+, macOS 26.0+, tvOS 26.0+, watchOS 26.0+
+ */
+@Deprecated("Use accessibilityScrollStatus(status = …)", level = DeprecationLevel.WARNING)
+@HiddenFromObjC
+public fun Modifier.accessibilityScrollStatusIsEnabled(status: LocalizedKey, isEnabled: Boolean = true): Modifier = element(90, status.key, isEnabled)
+
+/**
+ * SwiftUI `View.accessibilityValue(_:isEnabled:)`
+ *
+ * ```swift
+ * nonisolated func accessibilityValue(_ valueDescription: Text, isEnabled: Bool) -> ModifiedContent<Self, AccessibilityAttachmentModifier>
+ * ```
+ * Availability: iOS 18.0+, macOS 15.0+, tvOS 18.0+, watchOS 11.0+
+ */
+@Deprecated("Use accessibilityValue(valueDescription = …)", level = DeprecationLevel.WARNING)
+@HiddenFromObjC
+public fun Modifier.accessibilityValueIsEnabled(valueDescription: String, isEnabled: Boolean): Modifier = element(99, valueDescription, isEnabled)
+
+/**
+ * SwiftUI `View.alert(_:isPresented:actions:)`
+ *
+ * ```swift
+ * @export(implementation) nonisolated func alert<A>(_ titleResource: LocalizedStringResource, isPresented: Binding<Bool>, @ContentBuilder actions: () -> A) -> some View where A : View
+ * ```
+ * Availability: iOS 17.0+, macOS 14.0+, tvOS 17.0+, watchOS 10.0+
+ */
+@Deprecated("Use alert(titleResource = …)", level = DeprecationLevel.WARNING)
+@HiddenFromObjC
+public fun Modifier.alertIsPresented(titleResource: LocalizedKey, isPresented: Boolean, onIsPresentedChange: (Boolean) -> Unit, actions: @Composable () -> Unit): Modifier = element(104, titleResource.key, isPresented, SValueCallback { onIsPresentedChange(it as Boolean) }, slotContent(actions))
+
+/**
+ * SwiftUI `View.alert(_:isPresented:actions:message:)`
+ *
+ * ```swift
+ * nonisolated func alert<A, M>(_ title: Text, isPresented: Binding<Bool>, @ContentBuilder actions: () -> A, @ContentBuilder message: () -> M) -> some View where A : View, M : View
+ * ```
+ * Availability: iOS 17.0+, macOS 14.0+, tvOS 17.0+, watchOS 10.0+
+ */
+@Deprecated("Use alert(title = …)", level = DeprecationLevel.WARNING)
+@HiddenFromObjC
+public fun Modifier.alertIsPresented(title: String, isPresented: Boolean, onIsPresentedChange: (Boolean) -> Unit, actions: @Composable () -> Unit, message: @Composable () -> Unit): Modifier = element(110, title, isPresented, SValueCallback { onIsPresentedChange(it as Boolean) }, slotContent(actions), slotContent(message))
+
+/**
+ * SwiftUI `View.confirmationDialog(_:isPresented:titleVisibility:actions:)`
+ *
+ * ```swift
+ * nonisolated func confirmationDialog<A>(_ titleKey: LocalizedStringKey, isPresented: Binding<Bool>, titleVisibility: Visibility = .automatic, @ContentBuilder actions: () -> A) -> some View where A : View
+ * ```
+ * Availability: iOS 17.0+, macOS 14.0+, tvOS 17.0+, watchOS 10.0+
+ */
+@HiddenFromObjC
+public fun Modifier.confirmationDialog(titleKey: LocalizedKey, isPresented: Boolean, onIsPresentedChange: (Boolean) -> Unit, titleVisibility: Visibility = Visibility.automatic, actions: @Composable () -> Unit): Modifier = element(159, titleKey.key, isPresented, SValueCallback { onIsPresentedChange(it as Boolean) }, titleVisibility, slotContent(actions))
+
+/**
+ * SwiftUI `View.confirmationDialog(_:isPresented:titleVisibility:actions:message:)`
+ *
+ * ```swift
+ * @export(implementation) nonisolated func confirmationDialog<A, M>(_ titleResource: LocalizedStringResource, isPresented: Binding<Bool>, titleVisibility: Visibility = .automatic, @ContentBuilder actions: () -> A, @ContentBuilder message: () -> M) -> some View where A : View, M : View
+ * ```
+ * Availability: iOS 17.0+, macOS 14.0+, tvOS 17.0+, watchOS 10.0+
+ */
+@Deprecated("Use confirmationDialog(titleResource = …)", level = DeprecationLevel.WARNING)
+@HiddenFromObjC
+public fun Modifier.confirmationDialogIsPresented(titleResource: LocalizedKey, isPresented: Boolean, onIsPresentedChange: (Boolean) -> Unit, titleVisibility: Visibility = Visibility.automatic, actions: @Composable () -> Unit, message: @Composable () -> Unit): Modifier = element(164, titleResource.key, isPresented, SValueCallback { onIsPresentedChange(it as Boolean) }, titleVisibility, slotContent(actions), slotContent(message))
+
+/**
+ * SwiftUI `View.dialogSuppressionToggle(_:isSuppressed:)`
+ *
+ * ```swift
+ * nonisolated func dialogSuppressionToggle(_ label: Text, isSuppressed: Binding<Bool>) -> some View
+ * ```
+ * Availability: iOS 17.0+, macOS 14.0+, tvOS 17.0+, watchOS 10.0+
+ */
+@Deprecated("Use dialogSuppressionToggle(label = …)", level = DeprecationLevel.WARNING)
+@HiddenFromObjC
+public fun Modifier.dialogSuppressionToggleIsSuppressed(label: String, isSuppressed: Boolean, onIsSuppressedChange: (Boolean) -> Unit): Modifier = element(205, label, isSuppressed, SValueCallback { onIsSuppressedChange(it as Boolean) })
+
+/**
+ * SwiftUI `View.dismissalConfirmationDialog(_:shouldPresent:actions:message:)`
+ *
+ * ```swift
+ * nonisolated func dismissalConfirmationDialog<A, M>(_ titleKey: LocalizedStringKey, shouldPresent: Bool, @ContentBuilder actions: () -> A, @ContentBuilder message: () -> M) -> some View where A : View, M : View
+ * ```
+ * Availability: iOS 27.0+, macOS 15.0+, tvOS: unavailable (no-op), watchOS: unavailable (no-op)
+ */
+@HiddenFromObjC
+public fun Modifier.dismissalConfirmationDialog(titleKey: LocalizedKey, shouldPresent: Boolean, actions: @Composable () -> Unit, message: @Composable () -> Unit): Modifier = element(222, titleKey.key, shouldPresent, slotContent(actions), slotContent(message))
+
+/**
+ * SwiftUI `View.documentLaunchSubtitle(_:)`
+ *
+ * ```swift
+ * nonisolated func documentLaunchSubtitle(_ subtitleKey: LocalizedStringKey) -> some View
+ * ```
+ * Availability: iOS 27.0+, macOS: unavailable (no-op), tvOS: unavailable (no-op), watchOS: unavailable (no-op)
+ */
+@HiddenFromObjC
+public fun Modifier.documentLaunchSubtitle(subtitleKey: LocalizedKey): Modifier = element(228, subtitleKey.key)
+
+/**
+ * SwiftUI `View.fileExporterFilenameLabel(_:)`
+ *
+ * ```swift
+ * nonisolated func fileExporterFilenameLabel(_ labelKey: LocalizedStringKey) -> some View
+ * ```
+ * Availability: iOS 17.0+, macOS 14.0+, tvOS: unavailable (no-op), watchOS: unavailable (no-op)
+ */
+@HiddenFromObjC
+public fun Modifier.fileExporterFilenameLabel(labelKey: LocalizedKey): Modifier = element(255, labelKey.key)
+
+/**
+ * SwiftUI `View.navigationBarTitle(_:displayMode:)`
+ *
+ * ```swift
+ * nonisolated func navigationBarTitle(_ titleKey: LocalizedStringKey, displayMode: NavigationBarItem.TitleDisplayMode) -> some View
+ * ```
+ * Availability: iOS 17.0+, macOS: unavailable (no-op), tvOS: unavailable (no-op), watchOS: unavailable (no-op)
+ */
+@HiddenFromObjC
+public fun Modifier.navigationBarTitle(titleKey: LocalizedKey, displayMode: NavigationBarItem.TitleDisplayMode): Modifier = element(376, titleKey.key, displayMode)
+
+/**
+ * SwiftUI `View.searchable(text:isPresented:placement:prompt:)`
+ *
+ * ```swift
+ * nonisolated func searchable(text: Binding<String>, isPresented: Binding<Bool>, placement: SearchFieldPlacement = .automatic, prompt: LocalizedStringKey) -> some View
+ * ```
+ * Availability: iOS 17.0+, macOS 14.0+, tvOS: unavailable (no-op), watchOS: unavailable (no-op)
+ */
+@HiddenFromObjC
+public fun Modifier.searchable(text: String, onTextChange: (String) -> Unit, isPresented: Boolean, onIsPresentedChange: (Boolean) -> Unit, placement: SearchFieldPlacement = SearchFieldPlacement.automatic, prompt: LocalizedKey): Modifier = element(512, text, SValueCallback { onTextChange(it as String) }, isPresented, SValueCallback { onIsPresentedChange(it as Boolean) }, placement, prompt.key)
+
+/**
+ * SwiftUI `View.searchable(text:placement:prompt:)`
+ *
+ * ```swift
+ * @export(implementation) nonisolated func searchable(text: Binding<String>, placement: SearchFieldPlacement = .automatic, prompt: LocalizedStringResource) -> some View
  * ```
  * Availability: iOS 17.0+, macOS 14.0+, tvOS 17.0+, watchOS 10.0+
  */
 @Deprecated("Use searchable(text = …)", level = DeprecationLevel.WARNING)
 @HiddenFromObjC
-public fun Modifier.searchableText(text: String, onTextChange: (String) -> Unit, placement: SearchFieldPlacement = SearchFieldPlacement.automatic, prompt: String? = null, suggestions: @Composable () -> Unit): Modifier = element(519, text, SValueCallback { onTextChange(it as String) }, placement, prompt, slotContent(suggestions))
+public fun Modifier.searchableText(text: String, onTextChange: (String) -> Unit, placement: SearchFieldPlacement = SearchFieldPlacement.automatic, prompt: LocalizedKey): Modifier = element(517, text, SValueCallback { onTextChange(it as String) }, placement, prompt.key)
 
 /**
- * SwiftUI `View.listRowBackground(_:)`
+ * SwiftUI `View.touchBarCustomizationLabel(_:)`
  *
  * ```swift
- * nonisolated func listRowBackground<V>(_ view: V?) -> some View where V : View
+ * nonisolated func touchBarCustomizationLabel(_ label: Text) -> some View
+ * ```
+ * Availability: iOS: unavailable (no-op), macOS 14.0+, tvOS: unavailable (no-op), watchOS: unavailable (no-op)
+ */
+@HiddenFromObjC
+public fun Modifier.touchBarCustomizationLabel(label: String): Modifier = element(600, label)
+
+/**
+ * SwiftUI `View.background(_:alignment:)`
+ *
+ * ```swift
+ * nonisolated func background<Background>(_ background: Background, alignment: Alignment = .center) -> some View where Background : View
  * ```
  * Availability: iOS 17.0+, macOS 14.0+, tvOS 17.0+, watchOS 10.0+
  */
 @HiddenFromObjC
-public fun Modifier.listRowBackground(view: @Composable () -> Unit): Modifier = element(337, slotContent(view))
+public fun Modifier.background(background: @Composable () -> Unit, alignment: Alignment = Alignment.center): Modifier = element(125, slotContent(background), alignment)
 
 /**
- * SwiftUI `View.navigationBarItems(trailing:)`
+ * SwiftUI `View.navigationBarItems(leading:trailing:)`
  *
  * ```swift
- * nonisolated func navigationBarItems<T>(trailing: T) -> some View where T : View
+ * nonisolated func navigationBarItems<L, T>(leading: L, trailing: T) -> some View where L : View, T : View
  * ```
  * Availability: iOS 17.0+, macOS: unavailable (no-op), tvOS 17.0+, watchOS: unavailable (no-op)
  */
-@Deprecated("Use navigationBarItems(trailing = …)", level = DeprecationLevel.WARNING)
 @HiddenFromObjC
-public fun Modifier.navigationBarItemsTrailing(trailing: @Composable () -> Unit): Modifier = element(371, slotContent(trailing))
+public fun Modifier.navigationBarItems(leading: @Composable () -> Unit, trailing: @Composable () -> Unit): Modifier = element(370, slotContent(leading), slotContent(trailing))
 
 /**
- * SwiftUI `EnvironmentValues.locale`
+ * SwiftUI `View.typesettingLanguage(_:isEnabled:)`
  *
  * ```swift
- * var locale: Locale { get set }
+ * nonisolated func typesettingLanguage(_ language: Locale.Language, isEnabled: Bool = true) -> some View
  * ```
  * Availability: iOS 17.0+, macOS 14.0+, tvOS 17.0+, watchOS 10.0+
  */
 @HiddenFromObjC
-public fun Modifier.environment(locale: String): Modifier = element(662, locale)
-
-/**
- * SwiftUI `View.contextMenu(menuItems:)`
- *
- * ```swift
- * nonisolated func contextMenu<MenuItems>(@ContentBuilder menuItems: () -> MenuItems) -> some View where MenuItems : View
- * ```
- * Availability: iOS 17.0+, macOS 14.0+, tvOS 17.0+, watchOS 10.0+
- */
-@Deprecated("Deprecated in SwiftUI")
-@HiddenFromObjC
-public fun Modifier.contextMenu(menuItems: @Composable () -> Unit): Modifier = element(182, slotContent(menuItems))
+public fun Modifier.typesettingLanguage(language: String, isEnabled: Boolean = true): Modifier = element(611, language, isEnabled)
 
 /**
  * SwiftUI `View.previewDevice(_:)`

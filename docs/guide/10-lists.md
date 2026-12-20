@@ -492,4 +492,6 @@ fun ContactCards(contacts: List<Contact>) {
 ```
 
 Lazy stacks have no swipe actions, selection or edit mode. To scroll programmatically in either, use
-`ScrollViewReader` with rows marked `Modifier.id(...)`, or `Modifier.scrollPosition` (see [Layout](layout.md)).
+`ScrollViewReader` or `Modifier.scrollPosition` (see [Layout](layout.md)) with a `LazyForEach` row's key: it is the
+row's SwiftUI identity, so a row SwiftUI hasn't shown yet is reached too (a `Modifier.id(...)` on a row only counts once
+the row is composed).

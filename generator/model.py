@@ -53,8 +53,11 @@ class Sym:
 
     @property
     def deprecated(self):
-        """Hard-deprecated (a real deprecation version, not the soft `100000` marker)."""
-        return any(p["deprecated"] is not None and p["deprecated"][0] < 1000 for p in self.platforms.values())
+        """Hard-deprecated (a real deprecation version, not the soft `100000` marker) on every platform it is on: one
+        deprecated on watchOS alone (`contextMenu(menuItems:)`) is the API to use everywhere else."""
+        return bool(self.platforms) and all(
+            p["deprecated"] is not None and p["deprecated"][0] < 1000 for p in self.platforms.values()
+        )
 
     def params(self):
         if self._params is None:

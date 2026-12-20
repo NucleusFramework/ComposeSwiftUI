@@ -1,5 +1,21 @@
 # Changelog
 
+## 1.2.0
+
+### Added
+
+- **Scrolling to a `LazyForEach` row by its key.** A row's SwiftUI identity is now its `key` (it was an internal id),
+  so `Modifier.scrollPosition(id = key)` and `ScrollProxy.scrollTo(key)` reach rows SwiftUI hasn't shown yet, in a
+  `List` or a lazy stack: a reader can jump to a line of a long book. `scrollPosition` reports the key back.
+
+### Fixed
+
+- **`dismiss` of an `EnvironmentReader` in a pushed page.** When the page's other environment values equalled its
+  host's, the reader kept the host's `dismiss`, so `env.dismiss()` didn't pop the page. It now always calls the
+  position's own.
+- **`contextMenu(menuItems:)` no longer deprecated.** An API deprecated on watchOS alone was marked deprecated on every
+  platform; the generator now marks an API deprecated only when every platform it is on deprecates it.
+
 ## 1.1.0
 
 ### Changed

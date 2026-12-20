@@ -19,7 +19,9 @@ import kotlin.native.HiddenFromObjC
  * creates rows as they scroll into view: each row then gets its own small composition, disposed when the row leaves
  * the screen. Use it for long lists; a plain Kotlin loop composes every row up front. Each row should be one view.
  *
- * A row recomposes when its item changes (by `equals`), so prefer immutable items such as data classes.
+ * A row recomposes when its item changes (by `equals`), so prefer immutable items such as data classes. A row's
+ * SwiftUI identity is its [key]: `Modifier.scrollPosition(id = key)` and `ScrollProxy.scrollTo(key)` scroll to it, even
+ * while it isn't composed.
  *
  * Inside a `List`, [onDelete] enables swipe-to-delete and edit-mode deletion (`ForEach.onDelete`) with the item
  * indices, and [onMove] row reordering in edit mode (`ForEach.onMove`) with the moved indices and the destination
@@ -67,9 +69,16 @@ public class LazyItems internal constructor() {
     private var version = 0
     private val rows = HashMap<SNode, Row>()
 
-    /** One stable id per item, in order: SwiftUI's `ForEach` identity, read by the Swift renderer. */
+    /** One stable id per item, in order: the rows' handle in Kotlin, read by the Swift renderer. */
     public var ids: LongArray = LongArray(0)
         private set
+
+    /**
+     * The items' keys, in order: SwiftUI's `ForEach` identity, read by the Swift renderer. A row is identified by its
+     * key, so `scrollPosition(id = key)` and `ScrollViewReader.scrollTo(key)` reach rows SwiftUI hasn't shown yet.
+     */
+    public val keyList: List<Any>
+        get() = keys
 
     private class Row(val id: Long, val item: MutableState<Any?>, val composition: Composition)
 
