@@ -34,6 +34,7 @@ internal object ExtraIds {
     const val MATCHED_TRANSITION_SOURCE = 100_007
     const val ZOOM_TRANSITION = 100_008
     const val TRANSACTION_MODIFIER = 100_121
+    const val LONG_PRESS_DRAG = 100_122
     const val TRANSACTION_VALUE = 17
 }
 
@@ -378,6 +379,31 @@ public fun Modifier.rotateGesture(
     ExtraIds.ROTATE, simultaneous,
     SValueCallback { onChanged((it as Number).toDouble()) }, SValueCallback { onEnded((it as Number).toDouble()) },
 )
+
+/**
+ * UIKit's long press, as a launcher picks an item up in a scroll view: [onBegan] once the finger has been held still
+ * for [minimumDuration] seconds (a finger that moves first is left to the scroll view, which scrolls), then
+ * [onChanged] with the finger's translation from there in global points, and [onEnded] when it's let go (`false`
+ * when the touch was cancelled). SwiftUI's `LongPressGesture().sequenced(before: DragGesture())` keeps an enclosing
+ * `ScrollView` from scrolling; this `UILongPressGestureRecognizer` doesn't. iOS 18+ only, nothing elsewhere.
+ */
+@HiddenFromObjC
+public fun Modifier.longPressDrag(
+    minimumDuration: Double = 0.5,
+    onBegan: () -> Unit,
+    onChanged: (dx: Double, dy: Double) -> Unit = { _, _ -> },
+    onEnded: (completed: Boolean) -> Unit = {},
+): Modifier =
+    element(
+        ExtraIds.LONG_PRESS_DRAG,
+        minimumDuration,
+        SAction(onBegan),
+        SValueCallback { value ->
+            val v = (value as List<*>).map { (it as Number).toDouble() }
+            onChanged(v[0], v[1])
+        },
+        SValueCallback { onEnded(it as Boolean) },
+    )
 
 /** SwiftUI `SpatialTapGesture`: [action] receives the tap location (x, y) in the view. */
 @HiddenFromObjC

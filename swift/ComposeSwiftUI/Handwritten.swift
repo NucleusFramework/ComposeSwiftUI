@@ -626,6 +626,14 @@ struct KotlinLayout: Layout {
             return a.bool(0) ? AnyView(v.simultaneousGesture(gesture)) : AnyView(v.gesture(gesture))
         }
         #endif
+        #if os(iOS)
+        ComposeRegistry.modifiers[100_122] = { v, a, _ in
+            guard #available(iOS 18.0, *) else { return AnyView(v) }
+            let moved = a.callback(2, box: { (t: CGSize) -> Any? in [KotlinDouble(value: Double(t.width)), KotlinDouble(value: Double(t.height))] as NSArray })
+            return AnyView(v.gesture(LongPressDrag(duration: a.double(0), began: a.action(1), changed: moved,
+                                                   ended: a.callback(3, box: KBox.bool))))
+        }
+        #endif
         ComposeRegistry.modifiers[100_005] = { v, a, _ in
             let tapped = a.callback(1, box: { (p: CGPoint) -> Any? in [KotlinDouble(value: Double(p.x)), KotlinDouble(value: Double(p.y))] as NSArray })
             return AnyView(v.gesture(SpatialTapGesture(count: a.int(0)).onEnded { tapped($0.location) }))
@@ -1077,3 +1085,49 @@ struct LazyItemView: View {
 
     private static let releaseDelay: DispatchTimeInterval = .milliseconds(500)
 }
+
+#if os(iOS)
+/// `Modifier.longPressDrag`: a `UILongPressGestureRecognizer`, which fails when the finger moves before its duration
+/// (so an enclosing scroll view scrolls) and once recognized follows the finger until it's lifted.
+@available(iOS 18.0, *)
+private struct LongPressDrag: UIGestureRecognizerRepresentable {
+    let duration: Double
+    let began: () -> Void
+    let changed: (CGSize) -> Void
+    let ended: (Bool) -> Void
+
+    final class Coordinator {
+        var start: CGPoint = .zero
+    }
+
+    func makeCoordinator(converter: CoordinateSpaceConverter) -> Coordinator { Coordinator() }
+
+    func makeUIGestureRecognizer(context: Context) -> UILongPressGestureRecognizer {
+        let recognizer = UILongPressGestureRecognizer()
+        recognizer.minimumPressDuration = duration
+        return recognizer
+    }
+
+    func updateUIGestureRecognizer(_ recognizer: UILongPressGestureRecognizer, context: Context) {
+        recognizer.minimumPressDuration = duration
+    }
+
+    func handleUIGestureRecognizerAction(_ recognizer: UILongPressGestureRecognizer, context: Context) {
+        let point = context.converter.location(in: .global)
+        switch recognizer.state {
+        case .began:
+            context.coordinator.start = point
+            began()
+        case .changed:
+            let start = context.coordinator.start
+            changed(CGSize(width: point.x - start.x, height: point.y - start.y))
+        case .ended:
+            ended(true)
+        case .cancelled, .failed:
+            ended(false)
+        default:
+            break
+        }
+    }
+}
+#endif

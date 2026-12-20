@@ -2,6 +2,12 @@
 
 ## 1.2.2
 
+### Added
+
+- **`Modifier.longPressDrag`.** UIKit's `UILongPressGestureRecognizer` (iOS 18+): held still for its duration, then
+  followed until let go, as a launcher picks an item up. A finger that moves first is left to the enclosing scroll
+  view, which SwiftUI's `LongPressGesture().sequenced(before: DragGesture())` keeps from scrolling.
+
 ### Fixed
 
 - **A `LazyForEach` row at the edge of the visible area no longer hangs the app.** SwiftUI could make it disappear and
