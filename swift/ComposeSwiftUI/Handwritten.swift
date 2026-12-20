@@ -1036,16 +1036,40 @@ struct LazyForEachContent: View {
             let move = a.isNil(3) ? nil : a.callback(3, box: { (x: (IndexSet, Int)) -> Any? in
                 [x.0.map { KotlinInt(value: Int32($0)) } as NSArray, KotlinInt(value: Int32(x.1))] as NSArray
             })
-            ForEach(Self.entries(items), id: \.key) { LazyItemView(items: items, id: $0.id) }
-                .onDelete(perform: delete)
-                .onMove(perform: move.map { f in { f(($0, $1)) } })
+            if a.bool(4) {
+                // The rows a `reorderContainer` around them moves: keyed by a concrete type, its items' id type
+                // (SwiftUI reorders nothing whose ids are `AnyHashable`)
+                Self.reorderable(
+                    ForEach(Self.entries(items), id: \.reorderKey) { LazyItemView(items: items, id: $0.id) }
+                        .onDelete(perform: delete)
+                        .onMove(perform: move.map { f in { f(($0, $1)) } })
+                )
+            } else {
+                ForEach(Self.entries(items), id: \.key) { LazyItemView(items: items, id: $0.id) }
+                    .onDelete(perform: delete)
+                    .onMove(perform: move.map { f in { f(($0, $1)) } })
+            }
         }
+    }
+
+    @ViewBuilder
+    private static func reorderable(_ rows: some DynamicViewContent) -> some View {
+        #if (os(iOS) || os(macOS) || os(watchOS) || os(visionOS)) && canImport(SwiftUI, _version: 8.0)
+        if #available(iOS 27.0, macOS 27.0, watchOS 27.0, visionOS 27.0, *) {
+            rows.reorderable()
+        } else {
+            rows
+        }
+        #else
+        rows
+        #endif
     }
 
     /// A row: its key, SwiftUI's identity (what `scrollPosition` and `scrollTo` name), and its Kotlin id.
     private struct Entry {
-        let key: AnyHashable
+        let reorderKey: KHashable
         let id: Int64
+        var key: AnyHashable { AnyHashable(reorderKey) }
     }
 
     /// Pairs the Kotlin keys with their ids, in order.
@@ -1057,7 +1081,7 @@ struct LazyForEachContent: View {
         entries.reserveCapacity(count)
         for i in 0..<count {
             let key = keys[i] as? NSObject ?? NSNull()
-            entries.append(Entry(key: AnyHashable(KHashable(key)), id: source.get(index: Int32(i))))
+            entries.append(Entry(reorderKey: KHashable(key), id: source.get(index: Int32(i))))
         }
         return entries
     }

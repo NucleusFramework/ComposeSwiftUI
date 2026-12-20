@@ -26,6 +26,10 @@ import kotlin.native.HiddenFromObjC
  * Inside a `List`, [onDelete] enables swipe-to-delete and edit-mode deletion (`ForEach.onDelete`) with the item
  * indices, and [onMove] row reordering in edit mode (`ForEach.onMove`) with the moved indices and the destination
  * index, as SwiftUI gives them (apply them like `MutableList.move`).
+ *
+ * [reorderable] marks the rows for the drag-to-reorder of the enclosing container (`ForEach.reorderable()`, iOS 27,
+ * macOS 27, watchOS 27, visionOS 27; ignored before): a stack, a grid or a list given `Modifier.reorderContainer`
+ * receives the moved rows by [key].
  */
 @OptIn(ExperimentalObjCRefinement::class)
 @HiddenFromObjC
@@ -35,6 +39,7 @@ public fun <T> LazyForEach(
     key: (T) -> Any,
     onDelete: ((indices: List<Int>) -> Unit)? = null,
     onMove: ((indices: List<Int>, destination: Int) -> Unit)? = null,
+    reorderable: Boolean = false,
     content: @Composable (T) -> Unit,
 ) {
     val parent = rememberCompositionContext()
@@ -52,6 +57,7 @@ public fun <T> LazyForEach(
         lazyItems, version,
         onDelete?.let { f -> SValueCallback { v -> f((v as List<*>).map { (it as Number).toInt() }) } },
         onMove?.let { f -> SValueCallback { v -> (v as List<*>).let { f((it[0] as List<*>).map { i -> (i as Number).toInt() }, (it[1] as Number).toInt()) } } },
+        reorderable,
     ))
 }
 

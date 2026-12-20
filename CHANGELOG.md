@@ -1,5 +1,14 @@
 # Changelog
 
+## 1.2.3
+
+### Fixed
+
+- **`reorderContainer` reorders.** Its rows had no way to be marked `ForEach.reorderable()`, which SwiftUI's
+  drag-to-reorder (iOS/macOS/watchOS/visionOS 27) needs, and its items were identified by `AnyHashable`, with which
+  SwiftUI reorders nothing: no row lifted. `LazyForEach(reorderable = true)` now marks its rows, identified by their
+  `key` through a concrete type, which the `move` callback receives.
+
 ## 1.2.2
 
 ### Added

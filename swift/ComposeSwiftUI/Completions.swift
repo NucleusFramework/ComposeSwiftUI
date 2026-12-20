@@ -672,6 +672,13 @@ private struct KotlinItem: Identifiable, Transferable {
 
 private func kotlinKey(_ id: AnyHashable) -> Any { (id.base as? KHashable)?.object ?? NSNull() }
 
+/// A `reorderContainer`'s rows, by the concrete key of a reorderable `LazyForEach`: SwiftUI reorders nothing whose
+/// ids are `AnyHashable`.
+private struct KotlinReorderItem: Identifiable, Transferable {
+    let id: KHashable
+    static var transferRepresentation: some TransferRepresentation { ProxyRepresentation(exporting: { (_: Self) in "" }) }
+}
+
 private func dragPhase(_ p: Any) -> Int {
     switch "\(p)" {
     case let s where s.hasPrefix("initial"): return 0
@@ -888,13 +895,13 @@ extension CompletionRenderers {
         ComposeRegistry.modifiers[100_105] = { v, a, _ in
             guard #available(iOS 27.0, macOS 27.0, watchOS 27.0, *) else { return v }
             let report = a.callback(1, box: { (v: NSArray) -> Any? in v })
-            return AnyView(v.reorderContainer(for: KotlinItem.self, isEnabled: a.bool(0)) { difference in
+            return AnyView(v.reorderContainer(for: KotlinReorderItem.self, isEnabled: a.bool(0)) { difference in
                 let before: Any
                 switch difference.destination.position {
-                case .before(let id): before = kotlinKey(id)
+                case .before(let id): before = id.object
                 case .end: before = NSNull()
                 }
-                report([difference.sources.map(kotlinKey) as NSArray, before] as NSArray)
+                report([difference.sources.map(\.object) as NSArray, before] as NSArray)
             })
         }
         #endif

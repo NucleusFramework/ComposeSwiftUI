@@ -399,8 +399,9 @@ public fun Modifier.onHingeChange(isEnabled: Boolean = true, action: (old: Doubl
     })
 
 /**
- * SwiftUI `reorderContainer(for:isEnabled:move:)` (iOS 27, macOS 27): children marked `Modifier.draggable(containerItemID)`
- * can be dragged to reorder; [move] receives the moved ids and the id they go before (null = at the end).
+ * SwiftUI `reorderContainer(for:isEnabled:move:)` (iOS 27, macOS 27): the rows of a `LazyForEach(reorderable = true)`
+ * inside can be dragged to reorder; [move] receives the moved rows' keys and the key they go before (null = at the
+ * end).
  */
 @HiddenFromObjC
 public fun Modifier.reorderContainer(isEnabled: Boolean = true, move: (sources: List<Any>, before: Any?) -> Unit): Modifier =
