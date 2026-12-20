@@ -919,7 +919,9 @@ private struct EmbeddedNSView: NSViewRepresentable {
             let flags = a.int(b + 6)
             let weight = d_Font_Weight(a.expr(b + 4)), design = d_Font_Design(a.expr(b + 5))
             // A run with its own font gets weight and italic on that Font: Text.fontWeight drops a later .italic()
-            if var font = d_Font(a.expr(b + 2)) ?? (a.isNil(b + 3) ? nil : .system(size: a.cgFloat(b + 3), design: design)) {
+            if let weight, let font = weightedCustom(a.expr(b + 2), weight: weight, italic: flags & 1 != 0) {
+                t = t.font(font)
+            } else if var font = d_Font(a.expr(b + 2)) ?? (a.isNil(b + 3) ? nil : .system(size: a.cgFloat(b + 3), design: design)) {
                 if let weight { font = font.weight(weight) }
                 if flags & 1 != 0 { font = font.italic() }
                 t = t.font(font)
@@ -942,6 +944,36 @@ private struct EmbeddedNSView: NSViewRepresentable {
         }
         return result
     }
+
+    /// A custom font's weight (and italic) through UIKit, nil to leave it to SwiftUI: `Font.weight` moves no variable
+    /// font's `wght` axis, so a run asked bold in one stayed regular.
+    private static func weightedCustom(_ e: SExpr?, weight: Font.Weight, italic: Bool) -> Font? {
+        #if canImport(UIKit)
+        guard let e, (1583...1585).contains(e.id) else { return nil }
+        let a = Args(expr: e)
+        let size = a.cgFloat(1)
+        guard let base = UIFont(name: a.string(0), size: size) else { return nil }
+        let axes = (CTFontCopyVariationAxes(base as CTFont) as? [[String: Any]]) ?? []
+        guard let axis = axes.first(where: { ($0[kCTFontVariationAxisIdentifierKey as String] as? Int) == wghtTag }) else { return nil }
+        let low = (axis[kCTFontVariationAxisMinimumValueKey as String] as? CGFloat) ?? 100
+        let high = (axis[kCTFontVariationAxisMaximumValueKey as String] as? CGFloat) ?? 900
+        let value = min(max(cssWeights[weight] ?? 400, low), high)
+        var descriptor = base.fontDescriptor.addingAttributes([
+            UIFontDescriptor.AttributeName(rawValue: kCTFontVariationAttribute as String): [wghtTag: value],
+        ])
+        if italic, let slanted = descriptor.withSymbolicTraits(descriptor.symbolicTraits.union(.traitItalic)) { descriptor = slanted }
+        // Scaled with Dynamic Type as Font.custom(_:size:) is, relative to the body
+        return Font(UIFontMetrics(forTextStyle: .body).scaledFont(for: UIFont(descriptor: descriptor, size: size)))
+        #else
+        return nil
+        #endif
+    }
+
+    // The `wght` variation axis' tag
+    private static let wghtTag = 0x7767_6874
+    private static let cssWeights: [Font.Weight: CGFloat] = [
+        .ultraLight: 100, .thin: 200, .light: 300, .regular: 400, .medium: 500, .semibold: 600, .bold: 700, .heavy: 800, .black: 900,
+    ]
 
     /// The run's characters, as an `AttributedString` when it has a highlight or a link (`Text` modifiers can't set them).
     private static func plain(_ a: Args, _ b: Int) -> Text {

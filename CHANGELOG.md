@@ -13,6 +13,8 @@
 - **A `LazyForEach` row at the edge of the visible area no longer hangs the app.** SwiftUI could make it disappear and
   appear on every layout pass: disposed, composed again, its new content asking for another pass, without end (the main
   thread at 100%). A row that disappears is now disposed half a second later, unless it shows again meanwhile.
+- **A styled text run in a variable custom font is bold when asked.** SwiftUI's `Font.weight` moves no variable font's
+  `wght` axis: the run is now set through UIKit at the weight asked, still scaled with Dynamic Type.
 
 ## 1.2.1
 
