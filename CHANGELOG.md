@@ -1,5 +1,13 @@
 # Changelog
 
+## 1.2.2
+
+### Fixed
+
+- **A `LazyForEach` row at the edge of the visible area no longer hangs the app.** SwiftUI could make it disappear and
+  appear on every layout pass: disposed, composed again, its new content asking for another pass, without end (the main
+  thread at 100%). A row that disappears is now disposed half a second later, unless it shows again meanwhile.
+
 ## 1.2.1
 
 ### Added

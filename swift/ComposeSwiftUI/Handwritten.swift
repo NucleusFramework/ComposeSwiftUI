@@ -1042,6 +1042,8 @@ struct LazyItemView: View {
 
 @MainActor final class LazyRow {
     private var root: SNode?
+    // A release waiting to run: cancelled when the row shows again before it does
+    private var pendingRelease: DispatchWorkItem?
 
     func model(_ items: LazyItems, _ id: Int64) -> NodeModel {
         _ = ensure(items, id)
@@ -1050,14 +1052,28 @@ struct LazyItemView: View {
 
     /// Composes the row if it isn't; returns true when it had to.
     func ensure(_ items: LazyItems, _ id: Int64) -> Bool {
+        pendingRelease?.cancel()
+        pendingRelease = nil
         guard root == nil else { return false }
         root = items.compose(id: id)
         return true
     }
 
+    /// Disposes the row a moment after it disappears, unless it shows again meanwhile. A row at the edge of the
+    /// visible area can disappear and appear on each layout pass: disposed and composed again at once, its new
+    /// content asked for another pass, which made it disappear again, without end.
     func release(_ items: LazyItems) {
-        guard let root else { return }
-        items.dispose(root: root)
-        self.root = nil
+        guard root != nil, pendingRelease == nil else { return }
+        // Holds the row: one whose view went away meanwhile is still disposed
+        let work = DispatchWorkItem { [self] in
+            pendingRelease = nil
+            guard let root else { return }
+            items.dispose(root: root)
+            self.root = nil
+        }
+        pendingRelease = work
+        DispatchQueue.main.asyncAfter(deadline: .now() + Self.releaseDelay, execute: work)
     }
+
+    private static let releaseDelay: DispatchTimeInterval = .milliseconds(500)
 }
