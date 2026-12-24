@@ -1,5 +1,24 @@
 # Changelog
 
+## 1.2.4
+
+### Added
+
+- **Compose SwiftUI Studio (`desktop-app`).** A standalone desktop app built with Nucleus Desktop 3.0.9 (native Tao
+  backend, no AWT window loop) and Compose Multiplatform 1.13.0, offering full parity with the IntelliJ plugin without
+  needing IntelliJ: list/grid/gallery previews, hover view outlines with external-editor click-to-code, UI checks and
+  component tree inspector, interactive live preview with touch/keyboard/slow animations/frame recording, live iOS
+  Simulator streaming and hardware controls, Xcode iOS app runner and Apple Gradle tasks, Remote Mac over SSH + rsync,
+  and an embedded MCP server (Streamable HTTP on `127.0.0.1:64360/mcp` plus the bundled headless `compose-swiftui-mcp`
+  stdio/HTTP CLI launcher) exposing all 9 agent tools.
+- **Cross-platform desktop CI & macOS signing/notarization.** GitHub Actions builds installers for Linux x64/ARM64
+  (`deb`, `rpm`, `AppImage`), macOS ARM64/Intel (`dmg`, signed and notarized with `notarytool` + `stapler` when the
+  `MAC_*` secrets are configured), and Windows x64/ARM64 (`msi`, `exe`), and attaches them with provenance attestations
+  to every GitHub release.
+- **Custom app icon** (`icon.icns`, `icon.ico`, `icon.png`) for macOS, Windows, and Linux.
+- **GraalVM Native Image support** with `nucleus.graalvm-runtime` and reachability metadata for Gson settings and
+  native simulator helpers.
+
 ## 1.2.3
 
 ### Fixed

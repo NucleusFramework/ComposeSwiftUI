@@ -1,0 +1,9 @@
+{
+  "resources": {
+    "includes": [
+      {
+        "pattern": "dev/nucleusframework/composeswiftui/remote/.*"
+      }
+    ]
+  }
+}
