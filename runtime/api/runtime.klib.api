@@ -5262,11 +5262,10 @@ final class dev.nucleusframework.composeswiftui/LayoutSize { // dev.nucleusframe
 }
 
 final class dev.nucleusframework.composeswiftui/LazyItems { // dev.nucleusframework.composeswiftui/LazyItems|null[0]
+    final val ids // dev.nucleusframework.composeswiftui/LazyItems.ids|{}ids[0]
+        final fun <get-ids>(): kotlin/LongArray // dev.nucleusframework.composeswiftui/LazyItems.ids.<get-ids>|<get-ids>(){}[0]
     final val keyList // dev.nucleusframework.composeswiftui/LazyItems.keyList|{}keyList[0]
         final fun <get-keyList>(): kotlin.collections/List<kotlin/Any> // dev.nucleusframework.composeswiftui/LazyItems.keyList.<get-keyList>|<get-keyList>(){}[0]
-
-    final var ids // dev.nucleusframework.composeswiftui/LazyItems.ids|{}ids[0]
-        final fun <get-ids>(): kotlin/LongArray // dev.nucleusframework.composeswiftui/LazyItems.ids.<get-ids>|<get-ids>(){}[0]
 
     final fun compose(kotlin/Long): dev.nucleusframework.composeswiftui/SNode // dev.nucleusframework.composeswiftui/LazyItems.compose|compose(kotlin.Long){}[0]
     final fun dispose(dev.nucleusframework.composeswiftui/SNode) // dev.nucleusframework.composeswiftui/LazyItems.dispose|dispose(dev.nucleusframework.composeswiftui.SNode){}[0]

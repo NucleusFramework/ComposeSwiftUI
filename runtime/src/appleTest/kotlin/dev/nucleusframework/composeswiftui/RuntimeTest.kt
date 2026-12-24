@@ -280,6 +280,182 @@ class RuntimeTest {
         host.dispose()
     }
 
+    private data class Line(val id: Int, val text: String)
+
+    private fun lazyLines(lines: () -> List<Line?>) =
+        ComposeSwiftUIHost { LazyForEach(lines(), key = { it?.id ?: -1 }) { line -> Text("$line") } }.apply { start() }
+
+    private fun ComposeSwiftUIHost.lazyItems() = root.children.single().args.first() as LazyItems
+
+    private fun SNode.text() = children.single().args.first()
+
+    /**
+     * Runs [change], and [ask] as SwiftUI may do it: as soon as the `LazyForEach` node changes, so after the new list
+     * was composed and before the side effects of that composition ran.
+     */
+    private fun ComposeSwiftUIHost.askWhileApplying(change: () -> Unit, ask: (LazyItems) -> Unit) {
+        val node = root.children.single()
+        var asked = false
+        node.observer = object : SNodeObserver {
+            override fun nodeDidChange() {
+                if (asked) return
+                asked = true
+                ask(lazyItems())
+            }
+        }
+        change()
+        flushCompose()
+        node.observer = null
+        assertTrue(asked, "the list's node didn't change")
+        assertTrue(errors.isEmpty(), "errors: $errors")
+    }
+
+    /** The texts of the rows of the new list, composed while it is being applied, then once it is. */
+    private fun textsAskedWhileApplying(old: List<Line?>, new: List<Line?>): Pair<List<Any?>, List<Any?>> {
+        var list by mutableStateOf(old)
+        val host = lazyLines { list }
+        var rows = emptyList<SNode>()
+        var texts = emptyList<Any?>()
+        host.askWhileApplying({ list = new }) { items ->
+            rows = items.ids.map(items::compose)
+            texts = rows.map { it.text() }
+        }
+        val settled = rows.map { it.text() }
+        host.dispose()
+        return texts to settled
+    }
+
+    @Test
+    fun aLazyRowAskedWhileItsListGrowsHasItsItem() {
+        val new = listOf(Line(1, "a"), Line(2, "b"))
+        val expected = new.map { "$it" }
+        assertEquals(expected to expected, textsAskedWhileApplying(emptyList(), new))
+        assertEquals(expected to expected, textsAskedWhileApplying(new.take(1), new))
+    }
+
+    @Test
+    fun aLazyRowAskedWhileItsListChangesHasNoOtherRowsItem() {
+        val (a, b, c) = listOf(Line(1, "a"), Line(2, "b"), Line(3, "c"))
+        for (new in listOf(listOf(c, a, b), listOf(b, c), listOf(Line(4, "d"), Line(5, "e"), c))) {
+            val expected = new.map { "$it" }
+            assertEquals(expected to expected, textsAskedWhileApplying(listOf(a, b, c), new))
+        }
+    }
+
+    @Test
+    fun aNullItemOfALazyListIsComposedAsNull() {
+        val new = listOf(Line(1, "a"), null)
+        val expected = new.map { "$it" }
+        assertEquals(expected to expected, textsAskedWhileApplying(emptyList(), new))
+    }
+
+    @Test
+    fun aLazyRowRemovedWhileItIsAskedHasItsOwnItem() {
+        var list by mutableStateOf(listOf(Line(1, "a"), Line(2, "b")))
+        val host = lazyLines { list }
+        val removedId = host.lazyItems().ids.first()
+        var row: SNode? = null
+        host.askWhileApplying({ list = listOf(Line(2, "b")) }) { row = it.compose(removedId) }
+        assertEquals("${Line(1, "a")}", row!!.text())
+        host.dispose()
+    }
+
+    @Test
+    fun lazyRowsFollowAListChangedInPlace() {
+        val (a, b, c) = listOf(Line(1, "a"), Line(2, "b"), Line(3, "c"))
+        val list = mutableStateListOf(a, b)
+        val host = lazyLines { list }
+        val items = host.lazyItems()
+        val (idA, idB) = items.ids.toList()
+        val rowA = items.compose(idA)
+        list[0] = b
+        list[1] = a
+        // The list already moved its items, and wasn't composed again yet
+        val rowB = items.compose(idB)
+        assertEquals("$b", rowB.text())
+        flushCompose()
+        assertEquals(listOf(idB, idA), items.ids.toList())
+        assertEquals(listOf<Any>(2, 1), items.keyList)
+        assertEquals("$a", rowA.text())
+        assertEquals("$b", rowB.text())
+        list[0] = c
+        flushCompose()
+        assertEquals(listOf<Any>(3, 1), items.keyList)
+        assertEquals("$c", items.compose(items.ids.first()).text())
+        assertTrue(errors.isEmpty(), "errors: $errors")
+        host.dispose()
+    }
+
+    @Test
+    fun aLazyRowStillShownFollowsItsItemRemovedThenAddedAgain() {
+        var list by mutableStateOf(listOf(Line(1, "a")))
+        val host = lazyLines { list }
+        val items = host.lazyItems()
+        val row = items.compose(items.ids.first())
+        list = emptyList()
+        flushCompose()
+        list = listOf(Line(1, "changed"))
+        flushCompose()
+        assertEquals("${Line(1, "changed")}", row.text())
+        assertTrue(errors.isEmpty(), "errors: $errors")
+        host.dispose()
+    }
+
+    @Test
+    fun aLazyListComposedButNeverAppliedLosesNoRow() {
+        val (a, b) = listOf(Line(1, "a"), Line(2, "b"))
+        var list by mutableStateOf(listOf(a, b))
+        val host =
+            ComposeSwiftUIHost {
+                LazyForEach(list, key = { it.id }) { line ->
+                    var count by rememberSaveable { mutableIntStateOf(0) }
+                    Button("$line=$count", action = { count++ })
+                }
+            }.apply { start() }
+        val items = host.lazyItems()
+        val (idA, idB) = items.ids.toList()
+        val row = items.compose(idA)
+        row.children.single().args.filterIsInstance<SAction>().single().invoke()
+        flushCompose()
+        assertEquals("$a=1", row.text())
+        items.dispose(row)
+        // An abandoned composition: prepared, never committed
+        items.prepare(listOf(Line(3, "c"), Line(4, "d"))) { it.id }
+        // The rows SwiftUI still shows keep their item, and their saved state
+        assertEquals("$b=0", items.compose(idB).text())
+        val again = items.compose(idA)
+        assertEquals("$a=1", again.text())
+        // The next composition gives the same instances as the last applied one
+        list = listOf(a, b).toMutableList().apply { add(Line(5, "e")) }
+        flushCompose()
+        assertEquals(listOf<Any>(1, 2, 5), items.keyList)
+        list = listOf(Line(1, "changed"), b)
+        flushCompose()
+        assertEquals("${Line(1, "changed")}=1", again.text())
+        assertTrue(errors.isEmpty(), "errors: $errors")
+        host.dispose()
+    }
+
+    @Test
+    fun aLazyListKeysOnlyItsNewInstances() {
+        val lines = List(100) { Line(it, "$it") }
+        var list by mutableStateOf(lines)
+        var keyed = 0
+        val host =
+            ComposeSwiftUIHost {
+                LazyForEach(list, key = { keyed++; it.id }) { line -> Text("$line") }
+            }.apply { start() }
+        val items = host.lazyItems()
+        val ids = items.ids
+        assertEquals(100, keyed)
+        list = lines.toMutableList().apply { this[50] = Line(50, "changed") }
+        flushCompose()
+        assertEquals(101, keyed)
+        assertSame(ids, items.ids, "the same keys keep the same ids")
+        assertEquals("${Line(50, "changed")}", items.compose(ids[50]).text())
+        host.dispose()
+    }
+
     @Test
     fun flushRunsOnlyTheHostsWithPendingWork() {
         var a by mutableIntStateOf(0)

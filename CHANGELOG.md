@@ -1,5 +1,17 @@
 # Changelog
 
+## 1.2.5
+
+### Fixed
+
+- **A `LazyForEach` row asked while its list changes has its own item.** The new keys took effect as soon as the list
+  was composed, its items only once the composition was applied: a row SwiftUI asked for in between read its item in the
+  old list. It got `null` when the list grew, which crashed a release build (`SIGSEGV`) on the first field read, or
+  another row's item when the rows had moved. Keys and items now change together.
+- **`LazyForEach` over a list changed in place** (`mutableStateListOf`): rows replaced or moved without changing the
+  list's size kept their previous keys, and showed each other's items.
+- **A `LazyForEach` row still on screen, its item removed then added again,** follows its item again.
+
 ## 1.2.4
 
 ### Added

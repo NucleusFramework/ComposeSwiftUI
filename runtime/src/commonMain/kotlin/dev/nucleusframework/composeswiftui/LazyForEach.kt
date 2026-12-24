@@ -50,11 +50,11 @@ public fun <T> LazyForEach(
     @Suppress("UNCHECKED_CAST")
     lazyItems.content = content as @Composable (Any?) -> Unit
     // The identity version only changes when keys are added, removed or moved: SwiftUI then re-reads the ids.
-    val version = lazyItems.prepare(items, key)
-    SideEffect { lazyItems.update(items) }
+    val list = lazyItems.prepare(items, key)
+    SideEffect { lazyItems.commit(list) }
     DisposableEffect(lazyItems) { onDispose { lazyItems.disposeAll() } }
     SwiftView(SNodeKinds.LAZY_FOR_EACH, listOf(
-        lazyItems, version,
+        lazyItems, list.version,
         onDelete?.let { f -> SValueCallback { v -> f((v as List<*>).map { (it as Number).toInt() }) } },
         onMove?.let { f -> SValueCallback { v -> (v as List<*>).let { f((it[0] as List<*>).map { i -> (i as Number).toInt() }, (it[1] as Number).toInt()) } } },
         reorderable,
@@ -66,13 +66,11 @@ public class LazyItems internal constructor() {
     internal var parent: CompositionContext? = null
     internal var content: @Composable (Any?) -> Unit = {}
     internal var saveable: SaveableStateHolder? = null
-    private var keys: List<Any> = emptyList()
-    private var items: List<Any?> = emptyList()
-    private var indexByKey: Map<Any, Int> = emptyMap()
-    private var idByKey: Map<Any, Long> = emptyMap()
-    private var keyById: Map<Long, Any> = emptyMap()
+
+    // The list composed last, and the one whose composition was applied last. SwiftUI may ask for a row between the two.
+    private var prepared = ItemList()
+    private var committed = prepared
     private var nextId = 0L
-    private var version = 0
     private val rows = HashMap<SNode, Row>()
 
     // The keys of the rows composed now, with how many: SwiftUI may compose a row again before disposing the previous
@@ -80,35 +78,54 @@ public class LazyItems internal constructor() {
     private val liveKeys = HashMap<Any, Int>()
 
     /** One stable id per item, in order: the rows' handle in Kotlin, read by the Swift renderer. */
-    public var ids: LongArray = LongArray(0)
-        private set
+    public val ids: LongArray
+        get() = prepared.ids
 
     /**
      * The items' keys, in order: SwiftUI's `ForEach` identity, read by the Swift renderer. A row is identified by its
      * key, so `scrollPosition(id = key)` and `ScrollViewReader.scrollTo(key)` reach rows SwiftUI hasn't shown yet.
      */
     public val keyList: List<Any>
-        get() = keys
+        get() = prepared.keys
 
-    private class Row(val id: Long, val key: Any?, val item: MutableState<Any?>, val composition: Composition)
+    /**
+     * One state of the list. Never modified, and replaced as a whole: a key, its id, its index and its item always come
+     * from the same list, whenever SwiftUI asks for a row.
+     */
+    internal class ItemList(
+        val items: List<Any?> = emptyList(),
+        val keys: List<Any> = emptyList(),
+        val ids: LongArray = LongArray(0),
+        val idByKey: Map<Any, Long> = emptyMap(),
+        val keyById: Map<Long, Any> = emptyMap(),
+        val indexByKey: Map<Any, Int> = emptyMap(),
+        /** Changes with the keys only. */
+        val version: Int = 0,
+    ) {
+        /** The same rows with other [items]. */
+        fun withItems(items: List<Any?>) = ItemList(items, keys, ids, idByKey, keyById, indexByKey, version)
+    }
+
+    private class Row(val key: Any, val item: MutableState<Any?>, val composition: Composition)
 
     /** Composes the row with [id] and returns the root of its node tree (called when SwiftUI shows the row). */
     public fun compose(id: Long): SNode {
         val root = SNode(SNodeKinds.ROOT)
         val parent = parent ?: return root
-        val key = keyById[id]
+        // A row the new list no longer has, asked before that list is applied, still has its item in the previous one
+        val list = if (id in prepared.keyById) prepared else committed
         // A row of an item already removed (a new page of items came first): SwiftUI disposes it next, drawn empty,
         // its content never handed an item it doesn't have
-        val index = key?.let { indexByKey[it] } ?: return root
-        val item = mutableStateOf(items.getOrNull(index))
+        val key = list.keyById[id] ?: return root
+        val item = mutableStateOf(list.items[list.indexByKey.getValue(key)])
         val composition = Composition(SNodeApplier(root), parent)
         // A second row of a key still composed goes without the saved state: only the first holds it
-        val holder = saveable?.takeIf { key != null && liveKeys[key] == null }
-        if (key != null) liveKeys[key] = (liveKeys[key] ?: 0) + 1
+        val holder = saveable?.takeIf { liveKeys[key] == null }
+        liveKeys[key] = (liveKeys[key] ?: 0) + 1
         composition.setContent {
-            if (holder != null && key != null) holder.SaveableStateProvider(key) { content(item.value) } else content(item.value)
+            if (holder != null) holder.SaveableStateProvider(key) { content(item.value) } else content(item.value)
         }
-        rows[root] = Row(id, key, item, composition)
+        rows[root] = Row(key, item, composition)
         return root
     }
 
@@ -116,41 +133,47 @@ public class LazyItems internal constructor() {
     public fun dispose(root: SNode) {
         val row = rows.remove(root) ?: return
         row.composition.dispose()
-        row.key?.let { key -> liveKeys[key]?.let { if (it > 1) liveKeys[key] = it - 1 else liveKeys.remove(key) } }
+        liveKeys[row.key]?.let { if (it > 1) liveKeys[row.key] = it - 1 else liveKeys.remove(row.key) }
     }
 
-    /** Recomputes the ids if the keys changed; returns the identity version. */
-    internal fun <T> prepare(newItems: List<T>, key: (T) -> Any): Int {
+    /**
+     * The state of the list for [newItems], which the rows asked from now on are composed from; its ids are recomputed
+     * if the keys changed. Called during composition: [commit] applies it to the rows already composed.
+     */
+    internal fun <T> prepare(newItems: List<T>, key: (T) -> Any): ItemList {
+        val old = prepared
         // An item that is the same instance as before keeps its key: only the others are keyed again.
-        val old = items
-        val same = newItems.size == keys.size &&
-            newItems.indices.all { newItems[it] === old.getOrNull(it) || key(newItems[it]) == keys[it] }
-        if (same) return version
-        val newKeys = newItems.map(key)
-        val newIdByKey = HashMap<Any, Long>(newKeys.size * 2)
-        val newIds = LongArray(newKeys.size)
-        newKeys.forEachIndexed { i, k ->
-            val id = idByKey[k] ?: nextId++
-            newIdByKey[k] = id
-            newIds[i] = id
+        if (newItems.size == old.items.size && newItems.indices.all { newItems[it] === old.items[it] }) return old
+        // A copy: the caller's list may change in place (a `mutableStateListOf`) before it is composed again
+        val items = newItems.toList()
+        val keys = items.mapIndexed { i, item -> if (i < old.items.size && item === old.items[i]) old.keys[i] else key(item) }
+        if (keys == old.keys) return old.withItems(items).also { prepared = it }
+        val idByKey = HashMap<Any, Long>(keys.size * 2)
+        val indexByKey = HashMap<Any, Int>(keys.size * 2)
+        val ids = LongArray(keys.size)
+        keys.forEachIndexed { i, k ->
+            val id = old.idByKey[k] ?: nextId++
+            idByKey[k] = id
+            indexByKey[k] = i
+            ids[i] = id
         }
-        // Saved row state of removed items goes away with them.
-        saveable?.let { holder -> keys.filter { it !in newIdByKey }.forEach(holder::removeState) }
-        keys = newKeys
-        idByKey = newIdByKey
-        keyById = newIdByKey.entries.associate { (k, id) -> id to k }
-        indexByKey = HashMap<Any, Int>(newKeys.size * 2).apply { newKeys.forEachIndexed { i, k -> put(k, i) } }
-        ids = newIds
-        return ++version
+        val keyById = idByKey.entries.associate { (k, id) -> id to k }
+        return ItemList(items, keys, ids, idByKey, keyById, indexByKey, old.version + 1).also { prepared = it }
     }
 
-    internal fun update(newItems: List<Any?>) {
-        items = newItems
+    /** Applies [list], whose composition succeeded, to the rows composed now. */
+    internal fun commit(list: ItemList) {
+        val previous = committed
+        committed = list
+        // Saved row state of removed items goes away with them.
+        if (list.version != previous.version) {
+            saveable?.let { holder -> previous.keys.filter { it !in list.indexByKey }.forEach(holder::removeState) }
+        }
         // Only rows whose item changed recompose (structural equality). A removed item's row keeps it: SwiftUI
         // disposes that row after this recomposition, which must not hand it an item it doesn't have (null).
         for (row in rows.values) {
-            val index = keyById[row.id]?.let { indexByKey[it] } ?: continue
-            row.item.value = items.getOrNull(index)
+            val index = list.indexByKey[row.key] ?: continue
+            row.item.value = list.items[index]
         }
     }
 
