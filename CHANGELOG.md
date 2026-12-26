@@ -1,5 +1,27 @@
 # Changelog
 
+## 1.4.0
+
+### Added
+
+- **The simulators of Compose SwiftUI in T3 Code**: `./gradlew t3Simulator` shows them in its Device panel. Opening an iPhone or an
+  iPad there builds and runs the iOS app of the thread's project, live, with clicks and keys, and the agents drive it with
+  agent-device. From Linux and Windows, on the Mac named by `composeSwiftUI.remoteMac`.
+- **The tools for AI agents from Gradle**: `composeSwiftUIMcpServer`, an MCP server the agent starts itself, with no IDE open. It
+  lists, renders, checks and compares previews, renders throwaway code, and builds for Apple platforms, on this Mac or the one
+  named by `composeSwiftUI.remoteMac`.
+- `tree`, a command of the simulator: the elements on the screen, as JSON.
+
+### Removed
+
+- **Compose SwiftUI Studio**, the standalone app, and its installers. The IDE plugin has its previews and its simulators, and
+  Gradle the rest, with nothing to install: `t3Simulator`, `runComposeSwiftUISimulator`, and `composeSwiftUIMcpServer` in place
+  of `compose-swiftui-mcp`.
+
+### Fixed
+
+- The component tree of a preview, its UI checks and the way from a view to its code were empty once the preview had recomposed.
+
 ## 1.3.0
 
 ### Added

@@ -355,8 +355,8 @@ a handshake. *Use it on a Mac too* sends the work to the remote Mac from a Mac I
 
 ### The simulator in the IDE
 
-There are two simulators to choose from, in the list of the *iOS Simulator* tool window, in the toolbar next to an *iOS App*
-configuration, and in the standalone app:
+There are two simulators to choose from, in the list of the *iOS Simulator* tool window and in the toolbar next to an *iOS App*
+configuration:
 
 | | Compose SwiftUI's | Xcode's |
 |---|---|---|
@@ -383,6 +383,41 @@ framebuffer and sends touches and keys as hardware events, the way the Simulator
 no screen recording permission. The hardware buttons go through Xcode's CoreDevice framework, with a second helper
 compiled on the Mac on first use.
 
+
+### The simulators in T3 Code
+
+[T3 Code](https://github.com/pingdotgg/t3code) can show the simulators of Compose SwiftUI in its Device panel, beside its own:
+
+```shell
+./gradlew t3Simulator
+```
+
+The task prints an address and a token, for *Settings › Devices › Add source › Simlock pool* in T3 Code. They stay the same: this
+is done once, for all your projects. Then open an iPhone or an iPad in the Device panel of a thread: the iOS app of the thread's
+project is built, then runs there. The build shows on the screen of the device. When the app has ended, a click builds and runs it
+again.
+
+The simulators are there until `Ctrl+C`. One task is enough for all the projects of the computer: a second one says so and ends. From
+Linux or Windows, name the Mac in `~/.gradle/gradle.properties`, as `ssh` takes it, with key authentication:
+
+```properties
+composeSwiftUI.remoteMac=user@my-mac.local
+```
+
+`composeSwiftUI { xcodeProject; xcodeScheme }` choose the app of the project, when the first one found isn't the right one. When
+the task runs from another project, start it from this one too: that tells the first one, and ends.
+
+`-PcomposeSwiftUI.t3Port` chooses another port than 64390.
+
+When T3 Code says it refuses its state directory because `~/.t3` is writable by the group, as on Ubuntu: `chmod g-w ~/.t3`.
+
+Agents drive the app with `agent-device`: `snapshot`, `press`, `fill`, `type`, `scroll`, `swipe`, `back`, `find`, `wait`, `is`, `get`,
+`screenshot`, `settings appearance`, `orientation`. `open --relaunch` builds the app again, after a change to the code. `logs`,
+gestures with two fingers and recordings aren't there. The keys of the panel are those of an American keyboard.
+
+The task listens on this computer only, and answers only who has the token, which gives the use of the Mac's builds: keep it to
+yourself. It is in `~/.compose-swiftui/t3-code/token.txt`.
+
 ### Running the app
 
 From Linux or Windows, the plugin adds an *iOS App* run configuration for the project's Xcode project when it opens
@@ -396,7 +431,30 @@ builds the Kotlin framework as usual (`embedAndSignAppleFrameworkForXcode`), on 
 
 Coding agents (Claude Code, Junie, Codex, Gemini…) use the previews the way Android Studio's agent uses Compose
 previews: render, look at the image and the component tree, edit, render again until it's right. Everything an agent
-needs is text and PNG files, from the IDE or the command line.
+needs is text and PNG files, from Gradle, the IDE or the command line.
+
+### With Gradle, over MCP
+
+The plugin has an MCP server with the tools below, that the agent starts itself. No IDE has to be open. For Claude Code,
+once in the project (`.mcp.json`, to commit so everyone has it):
+
+```json
+{
+  "mcpServers": {
+    "compose-swiftui": {
+      "command": "./gradlew",
+      "args": ["--quiet", "--console=plain", "composeSwiftUIMcpServer"]
+    }
+  }
+}
+```
+
+Any agent that starts MCP servers with a command (*stdio*) takes the same command and arguments, run in the root folder of
+the project. On Windows, the command is `cmd` and the arguments `["/c", "gradlew.bat", "--quiet", "--console=plain",
+"composeSwiftUIMcpServer"]`. The server ends with the agent. It keeps one Gradle daemon busy meanwhile.
+
+From Linux and Windows, set `composeSwiftUI.remoteMac=user@mac.local` in `~/.gradle/gradle.properties`: the project is
+copied to that Mac, which builds and renders, and the images and errors come back with the paths of your computer.
 
 ### In the IDE, over MCP
 
@@ -440,8 +498,8 @@ from their file paths, or from a `projectPath` argument.
 | `run_apple_gradle` | Compiles, links, or tests for iOS and macOS via Gradle on the Mac (locally on macOS, or via the Remote Mac from Linux/Windows) | — |
 | `build_xcode_project` | Compiles or tests an iOS or macOS `.xcodeproj`/`.xcworkspace` with `xcodebuild` on the Mac (locally or via the Remote Mac) | — |
 
-Renders go through the same renderer as the preview pane: open files are saved, the running host renders without
-Gradle when no code changed, and only one build runs per module at a time.
+Renders go through the same renderer as the preview pane, and only one build runs per project at a time. In the IDE, open
+files are saved first, and the running host renders without Gradle when no code changed.
 
 ### On the command line
 

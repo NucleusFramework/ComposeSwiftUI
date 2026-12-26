@@ -2,6 +2,7 @@
 
 package dev.nucleusframework.composeswiftui
 
+import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
@@ -34,6 +35,19 @@ class RuntimeTest {
     @AfterTest
     fun removeErrorHook() {
         ComposeSwiftUI.onError = null
+    }
+
+    @Test
+    fun theInspectorFindsTheCallsOfTheNodes() {
+        val host = ComposeSwiftUIHost { InspectedText() }
+        host.inspectable = true
+        host.start()
+        val tree = host.inspect()
+        assertTrue("InspectedText" in tree && "RuntimeTest.kt" in tree && "\"inspected\"" in tree, tree)
+        // The content of the host recomposes, as it does when SwiftUI's environment changes.
+        host.updateInput("changed")
+        assertEquals(tree, host.inspect())
+        host.dispose()
     }
 
     @Test
@@ -498,4 +512,9 @@ class RuntimeTest {
             changes++
         }
     }
+}
+
+@Composable
+private fun InspectedText() {
+    Text("inspected")
 }

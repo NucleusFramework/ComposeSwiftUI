@@ -202,7 +202,8 @@ public class ComposeSwiftUIHost(private val content: @Composable () -> Unit) :
         try {
             composition = Composition(SNodeApplier(root), recomposer).apply {
                 setContent {
-                    if (inspectable) {
+                    // Once: this content recomposes with the environment, and asking again forgets what was recorded.
+                    if (inspectable && compositionData == null) {
                         currentComposer.collectParameterInformation()
                         compositionData = currentComposer.compositionData
                     }
