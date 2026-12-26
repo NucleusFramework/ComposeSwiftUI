@@ -4,13 +4,19 @@ import com.google.gson.Gson
 import com.google.gson.JsonArray
 import com.google.gson.JsonObject
 import com.google.gson.JsonParser
+import dev.nucleusframework.composeswiftui.mac.Mac
+import dev.nucleusframework.composeswiftui.mac.XcodeApp
+import dev.nucleusframework.composeswiftui.mac.findXcodeApp
 import dev.nucleusframework.composeswiftui.simulator.OwnSimulator
+import org.gradle.api.logging.Logging
 import java.io.File
 import java.nio.ByteBuffer
 import java.security.MessageDigest
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.Executors
 import java.util.concurrent.TimeUnit
+
+internal val deviceLog = Logging.getLogger("dev.nucleusframework.composeswiftui.devices")
 
 /**
  * Lends the simulators of Compose SwiftUI to other programs of this computer, T3 Code first: it lists them, shows their screen

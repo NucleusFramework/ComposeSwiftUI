@@ -146,6 +146,7 @@ class ComposeSwiftUIPlugin : Plugin<Project> {
             val previews = registerPreviews(project, kotlin)
             registerSimulator(project, extension)
             registerT3Simulator(project, extension)
+            registerMcpServer(project)
             registerPreviewRendering(project, kotlin, extension, previews)
             registerPreviewList(project, previews)
             val sync = project.tasks.register("syncComposeSwiftUIRenderer", SyncComposeSwiftUIRendererTask::class.java) { task ->
@@ -331,6 +332,17 @@ class ComposeSwiftUIPlugin : Plugin<Project> {
             task.rootDirectory.set(rootDir)
             task.xcodeProject.set(extension.xcodeProject.map { userFile(rootDir, projectDir, it).absolutePath })
             task.scheme.set(property("xcodeScheme").orElse(extension.xcodeScheme))
+            task.outputs.upToDateWhen { false }
+        }
+    }
+
+    /** `composeSwiftUIMcpServer`: the previews and the Apple builds, for a coding agent. */
+    private fun registerMcpServer(project: Project) {
+        project.tasks.register("composeSwiftUIMcpServer", ComposeSwiftUIMcpServerTask::class.java) { task ->
+            task.group = "compose swiftui"
+            task.description = "Serves the previews and the Apple builds to the coding agent that starts it (MCP)."
+            task.remoteMac.set(project.providers.gradleProperty("composeSwiftUI.remoteMac"))
+            task.rootDirectory.set(project.rootDir)
             task.outputs.upToDateWhen { false }
         }
     }

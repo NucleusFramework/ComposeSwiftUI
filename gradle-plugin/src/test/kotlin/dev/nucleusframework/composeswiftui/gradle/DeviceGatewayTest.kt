@@ -4,9 +4,9 @@ import com.google.gson.JsonParser
 import dev.nucleusframework.composeswiftui.devices.DeviceGateway
 import dev.nucleusframework.composeswiftui.devices.Elements
 import dev.nucleusframework.composeswiftui.devices.LocalServer
-import dev.nucleusframework.composeswiftui.devices.Mac
+import dev.nucleusframework.composeswiftui.mac.Mac
 import dev.nucleusframework.composeswiftui.devices.StatusPicture
-import dev.nucleusframework.composeswiftui.devices.findXcodeApp
+import dev.nucleusframework.composeswiftui.mac.findXcodeApp
 import kotlin.test.assertContentEquals
 import kotlin.test.assertEquals
 import kotlin.test.assertNull

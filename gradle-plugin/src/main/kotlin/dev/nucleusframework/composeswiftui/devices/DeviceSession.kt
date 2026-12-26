@@ -3,6 +3,8 @@ package dev.nucleusframework.composeswiftui.devices
 import com.google.gson.JsonObject
 import com.google.gson.JsonParser
 import dev.nucleusframework.composeswiftui.simulator.OwnSimulator
+import dev.nucleusframework.composeswiftui.mac.Mac
+import dev.nucleusframework.composeswiftui.mac.XcodeApp
 import java.io.DataInputStream
 import java.io.File
 import java.net.InetAddress

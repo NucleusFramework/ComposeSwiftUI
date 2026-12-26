@@ -2,10 +2,11 @@ package dev.nucleusframework.composeswiftui.gradle
 
 import dev.nucleusframework.composeswiftui.devices.DeviceException
 import dev.nucleusframework.composeswiftui.devices.DeviceGateway
-import dev.nucleusframework.composeswiftui.devices.Mac
-import dev.nucleusframework.composeswiftui.devices.XcodeApp
-import dev.nucleusframework.composeswiftui.devices.findXcodeApp
-import dev.nucleusframework.composeswiftui.devices.schemeOf
+import dev.nucleusframework.composeswiftui.mac.NO_MAC
+import dev.nucleusframework.composeswiftui.mac.XcodeApp
+import dev.nucleusframework.composeswiftui.mac.findXcodeApp
+import dev.nucleusframework.composeswiftui.mac.macOf
+import dev.nucleusframework.composeswiftui.mac.schemeOf
 import org.gradle.api.DefaultTask
 import org.gradle.api.GradleException
 import org.gradle.api.file.DirectoryProperty
@@ -48,13 +49,7 @@ abstract class T3SimulatorTask : DefaultTask() {
 
     @TaskAction
     fun run() {
-        val remote = remoteMac.orNull?.trim()?.takeIf(String::isNotEmpty)
-        if (remote == null && !System.getProperty("os.name").startsWith("Mac")) {
-            throw GradleException(
-                "Compose SwiftUI: the simulators run on a Mac. Say which one in ${File(System.getProperty("user.home"), ".gradle/gradle.properties")}, " +
-                    "as `ssh` takes it:\ncomposeSwiftUI.remoteMac=user@my-mac.local",
-            )
-        }
+        val mac = macOf(remoteMac.orNull) ?: throw GradleException("Compose SwiftUI: $NO_MAC")
         // The pictures are drawn without a screen: no icon in the Dock.
         if (System.getProperty("java.awt.headless") == null) System.setProperty("java.awt.headless", "true")
         val token = token(File(System.getProperty("user.home"), ".compose-swiftui/t3-code/token.txt"))
@@ -64,11 +59,11 @@ abstract class T3SimulatorTask : DefaultTask() {
             return
         }
         val root = rootDirectory.get().asFile.canonicalFile
-        DeviceGateway({ token }, Mac(remote), { root }, { if (it == root) app(it) else findXcodeApp(it) }).use { gateway ->
+        DeviceGateway({ token }, mac, { root }, { if (it == root) app(it) else findXcodeApp(it) }).use { gateway ->
             if (!gateway.start(port.get())) {
                 throw GradleException("Compose SwiftUI: another program uses the port ${port.get()}. Choose one with -PcomposeSwiftUI.t3Port=<port>, in T3 Code too.")
             }
-            logger.lifecycle("Compose SwiftUI: getting the simulators of ${remote ?: "this Mac"}…")
+            logger.lifecycle("Compose SwiftUI: getting the simulators of ${mac.remote ?: "this Mac"}…")
             val devices = try {
                 gateway.catalog().devices
             } catch (e: DeviceException) {

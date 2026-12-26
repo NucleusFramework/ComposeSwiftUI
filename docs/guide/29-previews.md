@@ -429,7 +429,29 @@ builds the Kotlin framework as usual (`embedAndSignAppleFrameworkForXcode`), on 
 
 Coding agents (Claude Code, Junie, Codex, Gemini…) use the previews the way Android Studio's agent uses Compose
 previews: render, look at the image and the component tree, edit, render again until it's right. Everything an agent
-needs is text and PNG files, from the IDE or the command line.
+needs is text and PNG files, from Gradle, the IDE or the command line.
+
+### With Gradle, over MCP
+
+The plugin has an MCP server with the tools below, that the agent starts itself. No IDE has to be open. For Claude Code,
+once in the project (`.mcp.json`, to commit so everyone has it):
+
+```json
+{
+  "mcpServers": {
+    "compose-swiftui": {
+      "command": "./gradlew",
+      "args": ["--quiet", "--console=plain", "composeSwiftUIMcpServer"]
+    }
+  }
+}
+```
+
+Any agent that starts MCP servers with a command (*stdio*) takes the same command and arguments, run in the root folder of
+the project. The server ends with the agent. It keeps one Gradle daemon busy meanwhile.
+
+From Linux and Windows, set `composeSwiftUI.remoteMac=user@mac.local` in `~/.gradle/gradle.properties`: the project is
+copied to that Mac, which builds and renders, and the images and errors come back with the paths of your computer.
 
 ### In the IDE, over MCP
 
@@ -473,8 +495,8 @@ from their file paths, or from a `projectPath` argument.
 | `run_apple_gradle` | Compiles, links, or tests for iOS and macOS via Gradle on the Mac (locally on macOS, or via the Remote Mac from Linux/Windows) | — |
 | `build_xcode_project` | Compiles or tests an iOS or macOS `.xcodeproj`/`.xcworkspace` with `xcodebuild` on the Mac (locally or via the Remote Mac) | — |
 
-Renders go through the same renderer as the preview pane: open files are saved, the running host renders without
-Gradle when no code changed, and only one build runs per module at a time.
+Renders go through the same renderer as the preview pane, and only one build runs per project at a time. In the IDE, open
+files are saved first, and the running host renders without Gradle when no code changed.
 
 ### On the command line
 
