@@ -983,6 +983,10 @@ static void updateStatusBar(void) {
         }
         statusBar = [[NSClassFromString(@"STUIStatusBar") alloc] initWithStyle:0];
         [statusWindow addSubview:statusBar];
+        // Laid out for the language of the device, as SpringBoard's, not for the app's.
+        BOOL leftwards = [NSLocale characterDirectionForLanguage:NSLocale.preferredLanguages.firstObject ?: @"en"] == NSLocaleLanguageDirectionRightToLeft;
+        statusWindow.traitOverrides.layoutDirection = leftwards ? UITraitEnvironmentLayoutDirectionRightToLeft : UITraitEnvironmentLayoutDirectionLeftToRight;
+        statusWindow.semanticContentAttribute = statusBar.semanticContentAttribute = leftwards ? UISemanticContentAttributeForceRightToLeft : UISemanticContentAttributeForceLeftToRight;
         statusWindow.hidden = NO;
     }
     statusWindow.frame = (CGRect){CGPointZero, size};
@@ -1038,7 +1042,8 @@ static void updateStatusBar(void) {
         UILabel *after = labelOf(statusBar, date);
         appLabel.font = [UIFont systemFontOfSize:after.font.pointSize weight:UIFontWeightBold]; appLabel.textColor = ink ?: after.textColor; [appLabel sizeToFit];
         CGRect f = [after convertRect:after.bounds toView:statusBar];
-        appLabel.frame = CGRectMake(CGRectGetMaxX(f) + 10, CGRectGetMidY(f) - appLabel.bounds.size.height / 2, appLabel.bounds.size.width, appLabel.bounds.size.height);
+        BOOL leftwards = statusBar.effectiveUserInterfaceLayoutDirection == UIUserInterfaceLayoutDirectionRightToLeft;
+        appLabel.frame = CGRectMake(leftwards ? CGRectGetMinX(f) - 10 - appLabel.bounds.size.width : CGRectGetMaxX(f) + 10, CGRectGetMidY(f) - appLabel.bounds.size.height / 2, appLabel.bounds.size.width, appLabel.bounds.size.height);
     }
 }
 
