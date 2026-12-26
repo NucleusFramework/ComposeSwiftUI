@@ -163,6 +163,8 @@ private final class AppKitSurface: PreviewSurface {
     private var looks = PreviewLooks(count: 0, same: 0, changes: 0)
     private var seen: CFData?
 
+    var layer: CALayer? { container.layer }
+
     func look() -> PreviewLooks {
         let now = snapshot(scale: 0.25, afterScreenUpdates: true)?.dataProvider?.data
         let same = now != nil && seen != nil && CFEqual(now, seen)

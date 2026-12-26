@@ -94,6 +94,8 @@ private final class UIKitSurface: PreviewSurface {
         if job.sizeThatFits { window.frame.size = PreviewWindow.size(of: job, controller: controller, screen: screen) }
     }
 
+    var layer: CALayer? { window.layer }
+
     func look() -> PreviewLooks { Simulator.look(at: window) }
 
     func image(_ then: @escaping @Sendable (CGImage?) -> Void) { Simulator.draw(window, scale: scale, then) }

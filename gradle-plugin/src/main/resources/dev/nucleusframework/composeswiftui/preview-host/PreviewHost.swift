@@ -90,6 +90,8 @@ protocol PreviewSurface: AnyObject {
     func follow(scale: CGFloat, force: Bool, _ then: @escaping @Sendable (CGImage?) -> Void)
     /// Looks at the preview again, small, and gives what the looks finished so far found.
     func look() -> PreviewLooks
+    /// What the preview is drawn from.
+    var layer: CALayer? { get }
     /// The final image, given on another thread. The preview stays as it is until then.
     func image(_ then: @escaping @Sendable (CGImage?) -> Void)
     func close()
@@ -100,6 +102,58 @@ protocol PreviewSurface: AnyObject {
     /// Typing into the focused field.
     func type(_ text: String)
     func deleteBackward()
+}
+
+/// Whether the only things that move are animations without an end (a spinner): waiting longer brings nothing.
+@MainActor
+struct EndlessMotion {
+    private var last: Int?
+    private var endless = false, ending = false
+
+    nonisolated init() {}
+
+    /// Whether [layer] and what it holds are as they were at the last call, apart from animations that repeat for ever.
+    mutating func isAlone(in layer: CALayer?) -> Bool {
+        guard let layer else { return false }
+        (endless, ending) = (false, false)
+        var hasher = Hasher()
+        visit(layer, &hasher)
+        let now = hasher.finalize()
+        defer { last = now }
+        return now == last && endless && !ending
+    }
+
+    private mutating func visit(_ layer: CALayer, _ hasher: inout Hasher) {
+        for key in layer.animationKeys() ?? [] {
+            guard let animation = layer.animation(forKey: key) else { continue }
+            if Self.isEndless(animation) { endless = true } else if !Self.isOver(animation, in: layer) { ending = true }
+        }
+        let bounds = layer.bounds, position = layer.position, transform = layer.transform
+        for value in [bounds.minX, bounds.minY, bounds.width, bounds.height, position.x, position.y, transform.m11, transform.m12, transform.m21, transform.m22, transform.m41, transform.m42] {
+            hasher.combine(value)
+        }
+        hasher.combine(ObjectIdentifier(layer))
+        hasher.combine(layer.opacity)
+        hasher.combine(layer.isHidden)
+        hasher.combine((layer.contents as AnyObject?).map(ObjectIdentifier.init))
+        for child in layer.sublayers ?? [] { visit(child, &hasher) }
+    }
+
+    private static func isEndless(_ animation: CAAnimation) -> Bool {
+        // `.infinity`, and the large numbers used in its place.
+        if animation.repeatCount > 10_000 || animation.repeatDuration > 10_000 { return true }
+        return (animation as? CAAnimationGroup)?.animations?.contains(where: isEndless) ?? false
+    }
+
+    /// One kept on its layer once it has ended, or that isn't a motion.
+    private static func isOver(_ animation: CAAnimation, in layer: CALayer) -> Bool {
+        // Without an end in one go: a layer tied to another (`CAMatchMoveAnimation`), as in Liquid Glass. It moves nothing by itself.
+        if animation.duration > 10_000 { return true }
+        guard animation.beginTime > 0, animation.speed > 0 else { return false }
+        let once = animation.duration * (animation.autoreverses ? 2 : 1)
+        let length = animation.repeatDuration > 0 ? animation.repeatDuration : once * Double(max(animation.repeatCount, 1))
+        return layer.convertTime(CACurrentMediaTime(), from: nil) > animation.beginTime + length / Double(animation.speed)
+    }
 }
 
 struct PreviewLooks {
@@ -349,7 +403,7 @@ enum PreviewLayoutCapture {
 }
 
 /// Renders the request: `batchSize` previews at once, each composed in its own window and drawn as soon as nothing has
-/// changed for a while, for images read off the main thread (or at the settle limit, for endless animations). The next
+/// changed for a while, but for animations without an end, or at the settle limit. The images are read off the main thread. The next
 /// preview then takes its place: a slow one doesn't hold the others back. The images are encoded and written on other
 /// threads, while the main one goes on. What several hosts are asked for at once goes to the first that is free.
 @MainActor
@@ -357,6 +411,8 @@ private final class BatchRenderer {
     private static let interval = 0.016
     /// How long a preview stays the same before it is done.
     private static let quiet = 0.2
+    /// The same, for what surrounds an animation without an end.
+    private static let quietAround = 0.4
     private static let longestTurn = 0.05
 
     private let request: PreviewRequest
@@ -376,6 +432,9 @@ private final class BatchRenderer {
         var elapsed = 0.0
         /// How long each look has seen the same.
         var same = 0.0
+        var motion = EndlessMotion()
+        /// How long nothing but animations without an end has moved.
+        var alone = 0.0
         var finishing = false
 
         init(unit: PreviewUnit, surface: PreviewSurface, host: ComposeSwiftUIHost) {
@@ -405,7 +464,8 @@ private final class BatchRenderer {
                 let looks = slot.surface.look()
                 slot.elapsed += turn
                 slot.same = looks.same == 0 ? 0 : slot.same + turn
-                if (looks.same >= 2 && slot.same >= Self.quiet) || slot.elapsed >= limit { finish(slot) }
+                slot.alone = looks.changes > 1 && slot.motion.isAlone(in: slot.surface.layer) ? slot.alone + turn : 0
+                if (looks.same >= 2 && slot.same >= Self.quiet) || slot.alone >= Self.quietAround || slot.elapsed >= limit { finish(slot) }
             }
             try? await Task.sleep(for: .seconds(Self.interval))
         }

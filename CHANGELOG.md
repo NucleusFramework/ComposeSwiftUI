@@ -22,7 +22,8 @@
   default is `iPhone 17`. Previews are in the language of the Mac when they set no `locale`.
 - **Previews are faster.** Many are composed at once, each is captured as soon as it is still, and two or three processes
   share a large set. On a Mac mini M4, the 76 previews of the gallery take less than 3 s once the preview host runs, and
-  the host starts in half a second.
+  the host starts in half a second. A spinner no longer holds its preview for 1.5 s, and the preview host is rebuilt
+  a second sooner after a change to the code.
 - The preview host only has the integrations listed in `composeSwiftUI { integrations.set(…) }`, like the app.
 - A live preview and the simulator send nothing while the screen is still, and the IDE plugin and the standalone app
   skip the frames they have no time to show instead of falling behind.

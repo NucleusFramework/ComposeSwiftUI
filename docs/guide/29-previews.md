@@ -253,8 +253,9 @@ The task:
    from 24 previews on one device, two or three processes share them when the Mac has the cores for it (they leave
    after 5 minutes without work).
 4. The app composes up to 24 previews at once, each in its own window at its size, and takes the image of each one as
-   soon as it has stopped changing for 0.2 s. When one is done, the next takes its place. A preview that keeps
-   changing (a spinner, an endless animation) is captured at the settle limit, 1.5 s by default.
+   soon as it has stopped changing for 0.2 s. When one is done, the next takes its place. One where only a spinner or
+   another repeating Core Animation still moves is captured after 0.4 s of it. A preview that keeps changing in another
+   way is captured at the settle limit, 1.5 s by default.
 5. The PNGs land in `build/composeSwiftUI/previews/<key>.png` with `results.json`, where the IDE plugin reads them.
    Rendering one file keeps the images of the others.
 

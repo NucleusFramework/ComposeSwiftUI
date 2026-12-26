@@ -563,12 +563,22 @@ abstract class RenderComposeSwiftUIPreviewsTask : DefaultTask() {
     }
 
     /** Kills the rendering host [id], if running. */
-    private fun stopHost(id: String, work: File) {
-        val state = work.resolve("host-$id.json")
-        hostPid(state)?.let { pid -> ProcessHandle.of(pid).ifPresent { it.destroyForcibly(); it.onExit().get(5, TimeUnit.SECONDS) } }
-        state.delete()
-        starting(id, work)?.destroy()
-        startingFile(id, work).delete()
+    private fun stopHost(id: String, work: File) = stopHosts(listOf(id), work)
+
+    private fun stopHosts(ids: List<String>, work: File) {
+        val stopping = ids.mapNotNull { hostPid(work.resolve("host-$it.json")) }.mapNotNull { ProcessHandle.of(it).orElse(null) }
+        stopping.forEach { it.destroyForcibly() }
+        // Not `onExit()`: Java only looks every 300 ms at a process that isn't its child.
+        val deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(5)
+        while (stopping.any { it.isAlive }) {
+            if (System.nanoTime() > deadline) throw GradleException("Compose SwiftUI: the preview host ${stopping.first { it.isAlive }.pid()} doesn't stop")
+            Thread.sleep(2)
+        }
+        for (id in ids) {
+            work.resolve("host-$id.json").delete()
+            starting(id, work)?.destroy()
+            startingFile(id, work).delete()
+        }
     }
 
     private fun startingFile(id: String, work: File) = work.resolve("host-$id.starting")
@@ -724,7 +734,7 @@ abstract class RenderComposeSwiftUIPreviewsTask : DefaultTask() {
         val app = hostApp(work, platform)
         // A Mac app keeps its files in Contents; an iOS app at its root.
         val contents = if (mac) app.resolve("Contents") else app
-        val sdk = exec("xcrun", "--sdk", if (mac) "macosx" else "iphonesimulator", "--show-sdk-path").trim()
+        val sdk = timed("host app: SDK") { exec("xcrun", "--sdk", if (mac) "macosx" else "iphonesimulator", "--show-sdk-path").trim() }
         val arch = if (arm64) "arm64" else "x86_64"
         val triple = if (mac) "$arch-apple-macos14.0" else "$arch-apple-ios17.0-simulator"
         val common = arrayOf("-target", triple, "-sdk", sdk, "-F", framework.parentFile.path)
@@ -739,7 +749,7 @@ abstract class RenderComposeSwiftUIPreviewsTask : DefaultTask() {
             add("KotlinModule.swift" to "@_exported import ${inputs.name}\n".toByteArray())
             RendererResources.previewHost().forEach { (name, text) -> add(name to text.toByteArray()) }
         }
-        val key = sha256(sources.map { it.second } + listOf(sdk, inputs.name, rendererVersion, triple).map { it.toByteArray() } + exportedNames(framework, sources))
+        val key = sha256(sources.map { it.second } + listOf(sdk, inputs.name, rendererVersion, triple).map { it.toByteArray() } + timed("host app: names") { exportedNames(framework, sources) })
         val objectFile = dir.resolve("host-$key.o")
         if (!objectFile.exists()) {
             src.deleteRecursively()
@@ -777,12 +787,12 @@ abstract class RenderComposeSwiftUIPreviewsTask : DefaultTask() {
         work.listFiles { file -> file.name.startsWith("host-") && file.extension in setOf("json", "starting") }.orEmpty()
             .map { it.name.removePrefix("host-").substringBeforeLast('.') }.distinct()
             .filter { hostPlatform(it) == platform }
-            .forEach { stopHost(it, work) }
+            .let { timed("host app: stop") { stopHosts(it, work) } }
         if (!executable.exists() || !linkStamp.exists() || linkStamp.readText() != linkKey) {
             app.deleteRecursively()
             executable.parentFile.mkdirs()
             try {
-                exec(
+                timed("host app: link") { exec(
                     "xcrun", "swiftc", *common, objectFile.path, "-framework", inputs.name, "-lc++",
                     // system libraries that common KMP libraries link through the app (SQLDelight: sqlite3)
                     "-lsqlite3", "-lz",
@@ -791,7 +801,7 @@ abstract class RenderComposeSwiftUIPreviewsTask : DefaultTask() {
                     // Like Xcode's default DEAD_CODE_STRIPPING: unused C interop wrappers must not need their symbols.
                     "-Xlinker", "-dead_strip",
                     *inputs.linkerOpts.flatMap { listOf("-Xlinker", it) }.toTypedArray(),
-                )
+                ) }
             } catch (e: GradleException) {
                 if ("Undefined symbols" !in e.message.orEmpty()) throw e
                 throw GradleException(
@@ -813,7 +823,7 @@ abstract class RenderComposeSwiftUIPreviewsTask : DefaultTask() {
             exec("ditto", framework.path, contents.resolve("Frameworks/${framework.name}").path)
         }
         contents.resolve("Info.plist").writeText(if (mac) macInfoPlist(bundleId) else infoPlist(bundleId))
-        exec("codesign", "--force", "--deep", "--sign", "-", app.path)
+        timed("host app: sign") { exec("codesign", "--force", "--deep", "--sign", "-", app.path) }
         bundleStamp.writeText(bundleKey)
         return app
     }
