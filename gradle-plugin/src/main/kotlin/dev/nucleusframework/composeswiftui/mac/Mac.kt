@@ -2,6 +2,7 @@ package dev.nucleusframework.composeswiftui.mac
 
 import dev.nucleusframework.composeswiftui.gradle.forgetXcodeBuild
 import java.io.File
+import java.io.IOException
 import java.util.concurrent.TimeUnit
 import kotlin.concurrent.thread
 
@@ -30,7 +31,12 @@ internal class Mac(val remote: String?) {
         "-o", "BatchMode=yes", "-o", "ConnectTimeout=10", "-o", "ServerAliveInterval=15",
     )
 
-    val home: String by lazy { if (remote == null) System.getProperty("user.home") else run("print -r -- \$HOME").output.trim() }
+    /** Asked again when it couldn't be read. */
+    val home: String by lazy {
+        if (remote == null) return@lazy System.getProperty("user.home")
+        val answer = run("print -r -- \$HOME")
+        answer.output.trim().lines().last().takeIf { answer.success && it.startsWith("/") } ?: throw IOException("The Mac $remote can't be reached: ${answer.output.trim()}")
+    }
 
     fun start(command: String): Process {
         val line = if (remote == null) listOf("/bin/zsh", "-lc", command) else ssh + listOf(remote, "/bin/zsh -lc ${shellQuote(command)}")
@@ -45,8 +51,9 @@ internal class Mac(val remote: String?) {
         fun control(operation: String) = finish(
             ProcessBuilder(ssh + listOf("-O", operation, "-L", "$port:127.0.0.1:$port", remote)).redirectErrorStream(true).start(), null, 30,
         )
-        run("true", timeoutSeconds = 30)
-        control("forward")
+        for (step in listOf({ run("true", timeoutSeconds = 30) }, { control("forward") })) {
+            step().let { if (!it.success) throw IOException("The port $port of $remote can't be reached: ${it.output.trim()}") }
+        }
         return AutoCloseable { control("cancel") }
     }
 
@@ -59,7 +66,9 @@ internal class Mac(val remote: String?) {
     private fun finish(process: Process, input: ByteArray?, timeoutSeconds: Long): ShellResult {
         val output = StringBuilder()
         val reader = thread(isDaemon = true) { runCatching { output.append(process.inputStream.bufferedReader().readText()) } }
-        runCatching { process.outputStream.use { stream -> input?.let(stream::write) } }
+        // Beside the wait: a command that doesn't read would hold it past its time.
+        if (input == null) runCatching { process.outputStream.close() }
+        else thread(isDaemon = true) { runCatching { process.outputStream.use { it.write(input) } } }
         if (!process.waitFor(timeoutSeconds, TimeUnit.SECONDS)) {
             process.destroyForcibly()
             reader.join(1000)
@@ -113,15 +122,18 @@ internal class MacCopy(val mac: Mac, folder: File) {
     }
 
     /** Deletes on the Mac what was sent there, when it is a copy. */
-    fun forget(file: File) {
-        if (mac.remote != null) mac.run("rm -rf ${shellQuote(onMac(file))}", timeoutSeconds = 30)
-    }
+    fun forget(file: File): ShellResult =
+        if (mac.remote == null) ShellResult(0, "") else mac.run("rm -rf ${shellQuote(onMac(file))}", timeoutSeconds = 30)
 
-    /** Brings the folder [folder] back from the Mac, with the paths of here in its texts. */
+    /** Brings the folder [folder] back from the Mac, with the paths of here in its texts. Empties it when the Mac has none. */
     fun bring(folder: File): ShellResult {
         if (mac.remote == null) return ShellResult(0, "")
         folder.mkdirs()
         val result = mac.copy(listOf("--delete"), mac.distant("${onMac(folder)}/"), "${folder.path}/")
+        if (!result.success && "No such file or directory" in result.output) {
+            folder.listFiles().orEmpty().forEach(File::deleteRecursively)
+            return ShellResult(0, "")
+        }
         folder.listFiles { file -> file.extension in setOf("json", "txt", "md") }.orEmpty().forEach { file ->
             val text = file.readText()
             toHere(text).takeIf { it != text }?.let(file::writeText)

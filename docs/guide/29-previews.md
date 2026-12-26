@@ -404,8 +404,10 @@ Linux or Windows, name the Mac in `~/.gradle/gradle.properties`, as `ssh` takes 
 composeSwiftUI.remoteMac=user@my-mac.local
 ```
 
-`composeSwiftUI { xcodeProject; xcodeScheme }` choose the app of the project, when the first one found isn't the right one, and
-`-PcomposeSwiftUI.t3Port` another port than 64390.
+`composeSwiftUI { xcodeProject; xcodeScheme }` choose the app of the project, when the first one found isn't the right one. When
+the task runs from another project, start it from this one too: that tells the first one, and ends.
+
+`-PcomposeSwiftUI.t3Port` chooses another port than 64390.
 
 When T3 Code says it refuses its state directory because `~/.t3` is writable by the group, as on Ubuntu: `chmod g-w ~/.t3`.
 
@@ -448,7 +450,8 @@ once in the project (`.mcp.json`, to commit so everyone has it):
 ```
 
 Any agent that starts MCP servers with a command (*stdio*) takes the same command and arguments, run in the root folder of
-the project. The server ends with the agent. It keeps one Gradle daemon busy meanwhile.
+the project. On Windows, the command is `cmd` and the arguments `["/c", "gradlew.bat", "--quiet", "--console=plain",
+"composeSwiftUIMcpServer"]`. The server ends with the agent. It keeps one Gradle daemon busy meanwhile.
 
 From Linux and Windows, set `composeSwiftUI.remoteMac=user@mac.local` in `~/.gradle/gradle.properties`: the project is
 copied to that Mac, which builds and renders, and the images and errors come back with the paths of your computer.

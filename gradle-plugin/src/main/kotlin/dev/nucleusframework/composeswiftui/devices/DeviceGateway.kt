@@ -36,6 +36,8 @@ internal class DeviceGateway(
     private val gson = Gson()
     private val sessions = ConcurrentHashMap<String, DeviceSession>()
     private val commands = AgentCommands(this)
+    /** The apps projects chose, in place of the first one found. */
+    private val chosen = ConcurrentHashMap<File, XcodeApp>()
     private var server: LocalServer? = null
     private var timer: java.util.concurrent.ScheduledExecutorService? = null
     private var catalog: Pair<Long, Catalog>? = null
@@ -96,12 +98,14 @@ internal class DeviceGateway(
         val known = catalog().devices
         val name = if (model.isNullOrBlank()) known.firstOrNull { it == "iPhone 17" } ?: known.firstOrNull() else known.firstOrNull { it.equals(model.trim(), ignoreCase = true) }
         name ?: throw DeviceException("DEVICE_NOT_FOUND", "No device \"$model\"", "Devices: ${known.joinToString()}")
-        return DeviceSession(id, name, mac, app).also { sessions[id] = it }
+        return DeviceSession(id, name, mac) { chosen[it] ?: app(it) }.also { sessions[id] = it }
     }
 
     /** Builds and runs the app of the project [folder] is in. */
     fun launch(session: DeviceSession, folder: String?) {
-        if (session.project == null) projectOf(folder)?.let { session.project = it; session.folder = folderOf(it, session.model) }
+        synchronized(sessions) {
+            if (session.project == null) projectOf(folder)?.let { session.folder = folderOf(it, session.model); session.project = it }
+        }
         session.launch()
     }
 
@@ -128,6 +132,7 @@ internal class DeviceGateway(
         val path = request.path.trimEnd('/')
         when {
             path == "/v1/identity" -> request.json(json("name" to "Compose SwiftUI", "role" to "agent"))
+            path == APP && request.method == "PUT" -> request.json(choose(JsonParser.parseString(request.body.decodeToString()).asJsonObject))
             path == "/v1/catalog" -> request.json(catalogJson())
             path == "/v1/status" -> request.json(JsonObject().apply { add("devices", JsonArray()); add("workers", JsonArray()) })
             path.startsWith("/v1/leases/") -> lease(request, path.removePrefix("/v1/leases/").split('/'))
@@ -137,6 +142,12 @@ internal class DeviceGateway(
             path == "$AGENT/rpc" -> request.json(commands.answer(JsonParser.parseString(request.body.decodeToString()).asJsonObject))
             path.startsWith("$AGENT/artifacts/") -> commands.artifact(path.substringAfterLast('/'))?.let { request.reply(200, it, "image/png") }
         }
+    }
+
+    /** The app of a project other than the one of this gateway, whose own `t3Simulator` tells it. */
+    private fun choose(app: JsonObject): JsonObject {
+        chosen[File(app["root"].asString)] = XcodeApp(File(app["project"].asString), app["scheme"].asString)
+        return json("chosen" to true)
     }
 
     private fun LocalRequest.json(value: JsonObject) = reply(200, gson.toJson(value).toByteArray())
@@ -182,6 +193,7 @@ internal class DeviceGateway(
 
     companion object {
         const val DEFAULT_PORT = 64390
+        const val APP = "/v1/compose-swiftui/app"
         /** How long a device stays open without a sign of who opened it. */
         const val LEASE = 10 * 60_000L
         private const val AGENT = "/v1/agent-device"

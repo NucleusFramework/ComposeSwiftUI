@@ -2,6 +2,7 @@ package dev.nucleusframework.composeswiftui.devices
 
 import com.google.gson.JsonObject
 import com.google.gson.JsonParser
+import java.util.concurrent.atomic.AtomicBoolean
 import kotlin.concurrent.thread
 
 /** The clicks and keys of a device panel, in the messages of `serve-sim`: a kind, then JSON. */
@@ -9,13 +10,13 @@ internal class PanelInput(private val session: DeviceSession) {
     private var shift = false
 
     fun serve(request: LocalRequest) {
-        var open = true
-        request.webSocket(opened = { socket ->
+        val open = AtomicBoolean(true)
+        try { request.webSocket(opened = { socket ->
             socket.send(byteArrayOf(ADMITTED.toByte()))
             thread(name = "CSUI-Device-Config", isDaemon = true) {
                 var told: DeviceSession.Screen? = null
                 runCatching {
-                    while (open) {
+                    while (open.get()) {
                         session.closed?.let { socket.close(4001, it); return@runCatching }
                         val now = session.screen
                         if (now != told) {
@@ -27,8 +28,7 @@ internal class PanelInput(private val session: DeviceSession) {
                     }
                 }
             }
-        }) { message -> runCatching { heard(message) } }
-        open = false
+        }) { message -> runCatching { heard(message) } } } finally { open.set(false) }
     }
 
     private fun heard(message: ByteArray) {

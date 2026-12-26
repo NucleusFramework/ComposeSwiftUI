@@ -4,7 +4,10 @@ import dev.nucleusframework.composeswiftui.mac.Mac
 import dev.nucleusframework.composeswiftui.mac.MacCopy
 import dev.nucleusframework.composeswiftui.mac.shellQuote
 import java.io.File
+import java.io.RandomAccessFile
 import java.util.concurrent.ConcurrentHashMap
+import java.util.concurrent.locks.ReentrantLock
+import kotlin.concurrent.withLock
 
 /** A request an agent got wrong (unknown file, no such preview): reported to it as is. */
 internal class AgentException(message: String) : Exception(message)
@@ -17,11 +20,51 @@ internal data class BuildProblem(val message: String, val path: String? = null, 
 internal class BuildResult(val success: Boolean, val output: String, val milliseconds: Long)
 
 /** The builds with Gradle and Xcode on [mac], one at a time in each project. Their outputs name the files of this computer. */
-internal class AppleBuilds(private val mac: Mac) : AutoCloseable {
-    private val locks = ConcurrentHashMap<String, Any>()
-    private val running = ConcurrentHashMap.newKeySet<Process>()
+internal class AppleBuilds(
+    private val mac: Mac,
+    private val shared: File = File(System.getProperty("user.home"), ".compose-swiftui/locks"),
+) : AutoCloseable {
+    private val locks = ConcurrentHashMap<String, ReentrantLock>()
+    private val running = HashSet<Process>()
+    private var closed = false
+    /** The throwaway code of the calls that run. */
+    private val lent = ConcurrentHashMap.newKeySet<File>()
 
     val host: String get() = mac.remote?.let { "the Mac $it" } ?: "this Mac"
+
+    /** Runs [block] with the project [root] to itself, among the agents of this computer. */
+    fun <T> alone(root: File, block: () -> T): T = locks.getOrPut(root.path) { ReentrantLock() }.withLock {
+        if (locks.getValue(root.path).holdCount > 1) return block()
+        RandomAccessFile(beside(root, "agents"), "rw").use { file -> file.channel.lock().use { block() } }
+    }
+
+    private fun beside(root: File, what: String) =
+        File(shared, "${Integer.toHexString(root.path.hashCode())}.$what").also { shared.mkdirs() }
+
+    /**
+     * Runs [block] with throwaway code in [folder] of the project [root], deleted afterwards here and on the Mac. Written down
+     * first: what a failure or a crash leaves is deleted before the next build, which it could break.
+     */
+    fun <T> lending(root: File, folder: File, block: () -> T): T = alone(root) {
+        clean(root)
+        beside(root, "left").appendText(folder.path + "\n")
+        lent += folder
+        try {
+            block()
+        } finally {
+            lent -= folder
+            runCatching { clean(root) }
+        }
+    }
+
+    private fun clean(root: File) {
+        val list = beside(root, "left").takeIf(File::isFile) ?: return
+        val copy = MacCopy(mac, root)
+        val (kept, left) = list.readLines().filter(String::isNotBlank).map(::File).partition { it in lent }
+        val failed = left.filter { folder -> folder.deleteRecursively(); folder.exists() || !copy.forget(folder).success }
+        if (kept.isEmpty() && failed.isEmpty()) list.delete() else list.writeText((kept + failed).joinToString("") { "${it.path}\n" })
+        if (failed.isNotEmpty()) throw AgentException("Couldn't delete the throwaway code of an earlier call on $host: ${failed.joinToString()}")
+    }
 
     /**
      * Runs [tasks] of the Gradle build [root]. [sent] are files the copy of the project leaves out, [brought] the folders to
@@ -30,54 +73,59 @@ internal class AppleBuilds(private val mac: Mac) : AutoCloseable {
     fun gradle(
         root: File, tasks: List<String>, arguments: List<String>, sent: List<File> = emptyList(), brought: List<File> = emptyList(),
         progress: (String) -> Unit = {},
-    ): BuildResult = synchronized(locks.getOrPut(root.path) { Any() }) {
+    ): BuildResult = alone(root) {
+        clean(root)
         val copy = MacCopy(mac, root)
-        send(copy, sent)?.let { return it }
+        send(copy, sent)
         val words = (listOf("--console=plain") + tasks + arguments).joinToString(" ") { shellQuote(it) }
         val command = "cd ${shellQuote(copy.onMac(root))} && " +
             "{ [[ -n \$ANDROID_HOME || ! -d \$HOME/Library/Android/sdk ]] || export ANDROID_HOME=\$HOME/Library/Android/sdk; } && " +
             // On this Mac, Gradle has its own locks, and its wrapper may be missing.
             if (mac.remote != null) "lockf -k ${shellQuote(copy.lock)} ./gradlew $words" else "if [[ -f gradlew ]]; then sh ./gradlew $words; else gradle $words; fi"
-        var result = follow(copy, mac.start(command), progress)
+        var result = follow(copy, command, progress)
         if (mac.remote != null && lostDisk(result)) {
-            send(copy, sent)?.let { return it }
-            result = follow(copy, mac.start(command), progress)
+            send(copy, sent)
+            result = follow(copy, command, progress)
         }
-        brought.forEach { copy.bring(it) }
+        for (folder in brought) copy.bring(folder).let {
+            // What an earlier build left here would pass for the result of this one.
+            if (result.success && !it.success) throw AgentException("The build succeeded on $host, but ${folder.name} couldn't be copied back:\n${it.output}")
+        }
         result
     }
 
     /** Runs `xcodebuild` on [project], a folder of [root], with the shell command that sets `dest`, its destination, and maybe `settings`. */
     fun xcode(root: File, project: File, scheme: String, configuration: String, action: String, destination: String, progress: (String) -> Unit): BuildResult =
-        synchronized(locks.getOrPut(root.path) { Any() }) {
+        alone(root) {
+            clean(root)
             val copy = MacCopy(mac, if (project.startsWith(root)) root else project.parentFile)
-            send(copy, emptyList())?.let { return it }
+            send(copy, emptyList())
             val derivedData = "${mac.home}/.compose-swiftui/DerivedData/${Integer.toHexString(project.path.hashCode())}"
             follow(
                 copy,
-                mac.start(
-                    """
+                """
                     mkdir -p ${shellQuote(derivedData)} ${shellQuote(copy.lock.substringBeforeLast('/'))} || exit 1
                     settings=()
                     $destination
                     lockf -k ${shellQuote(copy.lock)} xcodebuild ${if (project.extension == "xcworkspace") "-workspace" else "-project"} ${shellQuote(copy.onMac(project))} \
                       -scheme ${shellQuote(scheme)} -configuration ${shellQuote(configuration)} -destination "${'$'}dest" -derivedDataPath ${shellQuote(derivedData)} ${shellQuote(action)} "${'$'}{settings[@]}"
-                    """.trimIndent(),
-                ),
+                """.trimIndent(),
                 progress,
             )
         }
 
-    private fun send(copy: MacCopy, files: List<File>): BuildResult? {
+    private fun send(copy: MacCopy, files: List<File>) {
         for (step in listOf({ copy.send() }) + files.map { { copy.send(it) } }) {
             step().takeIf { !it.success }?.let { throw AgentException("Couldn't copy the project to $host:\n${it.output}") }
         }
-        return null
     }
 
-    private fun follow(copy: MacCopy, process: Process, progress: (String) -> Unit): BuildResult {
+    private fun follow(copy: MacCopy, command: String, progress: (String) -> Unit): BuildResult {
         val started = System.nanoTime()
-        running += process
+        val process = synchronized(running) {
+            if (closed) throw AgentException("The server is stopping")
+            mac.start(command).also(running::add)
+        }
         try {
             process.outputStream.close()
             val output = StringBuilder()
@@ -87,13 +135,16 @@ internal class AppleBuilds(private val mac: Mac) : AutoCloseable {
             }
             return BuildResult(process.waitFor() == 0, copy.toHere(output.toString()), (System.nanoTime() - started) / 1_000_000)
         } finally {
-            running -= process
+            synchronized(running) { running -= process }
             process.destroy()
         }
     }
 
-    /** Ends the builds that run. */
-    override fun close() = running.forEach { it.destroy() }
+    /** Ends the builds that run; those that wait won't start. */
+    override fun close() = synchronized(running) {
+        closed = true
+        running.forEach { it.destroy() }
+    }
 
     companion object {
         private val compilerError = Regex("""^(?:e: )?(?:file://)?(/.+?|[A-Za-z]:.+?):(\d+):(?:(\d+):?)? (?:error: )?(.*)$""")

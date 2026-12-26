@@ -2,6 +2,7 @@ package dev.nucleusframework.composeswiftui.devices
 
 import java.io.BufferedInputStream
 import java.io.BufferedOutputStream
+import java.io.ByteArrayOutputStream
 import java.io.DataInputStream
 import java.io.InputStream
 import java.io.OutputStream
@@ -177,12 +178,12 @@ internal class LocalServer(private val handle: (LocalRequest) -> Unit) : AutoClo
     }
 
     private fun chunks(input: InputStream): ByteArray? {
-        var all = ByteArray(0)
+        val all = ByteArrayOutputStream()
         while (true) {
             val size = line(input)?.substringBefore(';')?.trim()?.toIntOrNull(16) ?: return null
-            if (size !in 0..MAX_BODY - all.size) return null
-            if (size == 0) { while (!line(input).isNullOrEmpty()) Unit; return all }
-            all += input.readNBytes(size)
+            if (size !in 0..MAX_BODY - all.size()) return null
+            if (size == 0) { while (!line(input).isNullOrEmpty()) Unit; return all.toByteArray() }
+            all.write(input.readNBytes(size))
             line(input)
         }
     }

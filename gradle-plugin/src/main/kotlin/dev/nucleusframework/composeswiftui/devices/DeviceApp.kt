@@ -15,10 +15,10 @@ internal class DeviceApp(private val mac: Mac) {
 
     /**
      * The app keeps its files in the folder [data]. [served] is given the port of the Mac its screen is on. Returns once it
-     * has ended, with the exit code.
+     * has ended, with the exit code. It doesn't start, nor ends the one that runs, once it isn't [wanted].
      */
-    fun run(root: File, app: XcodeApp, device: String, data: String, onLine: (String) -> Unit, served: (Int) -> Unit): Int {
-        val mine = synchronized(this) { stop(); run }
+    fun run(root: File, app: XcodeApp, device: String, data: String, wanted: () -> Boolean, onLine: (String) -> Unit, served: (Int) -> Unit): Int {
+        val mine = synchronized(this) { if (!wanted()) return -1; stop(); run }
         val project = app.project.canonicalFile
         val copy = MacCopy(mac, if (project.startsWith(root.canonicalFile)) root else project.parentFile)
         if (mac.remote != null) {
@@ -30,7 +30,7 @@ internal class DeviceApp(private val mac: Mac) {
         val port = ServerSocket(0).use { it.localPort }
         val simulator = OwnSimulator.install { command, input -> mac.run(command, input).let { it.exitCode to it.output } }
         val folder = "${mac.home}/.compose-swiftui/devices/$data"
-        val script = OwnSimulator.runFunction(simulator, device, port, copy.onMac(project), app.scheme, "Debug", derivedData, copy.lock, folder) + "\n" + """
+        val script = OwnSimulator.runFunction(simulator, device, port, copy.onMac(project), app.scheme, "Debug", derivedData, copy.lock, folder, elements = true) + "\n" + """
             exec 3<&0
             ( cat <&3 >/dev/null 2>&1
               # Leaves the app as Home does, for it to save what it has to.
@@ -43,7 +43,7 @@ internal class DeviceApp(private val mac: Mac) {
         """.trimIndent()
         val started = synchronized(this) {
             // Stopped while the project was being copied.
-            if (mine != run) return -1
+            if (mine != run || !wanted()) return -1
             mac.start("mkdir -p ${shellQuote(derivedData)} ${shellQuote(copy.lock.substringBeforeLast('/'))} && $script").also { process = it }
         }
         runCatching {

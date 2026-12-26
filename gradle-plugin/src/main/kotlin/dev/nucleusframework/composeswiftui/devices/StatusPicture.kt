@@ -21,7 +21,8 @@ internal object StatusPicture {
         fun write(text: String, y: Int) {
             val metrics = canvas.fontMetrics
             val room = width - 48
-            val clean = text.replace('\t', ' ')
+            // No more than could fit: a line can be very long.
+            val clean = text.take(width).replace('\t', ' ')
             var end = clean.length
             while (end > 1 && metrics.stringWidth(clean.take(end) + "…") > room) end--
             canvas.drawString(if (metrics.stringWidth(clean) <= room) clean else clean.take(end) + "…", 24, y)

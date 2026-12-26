@@ -9,6 +9,7 @@ import java.io.DataInputStream
 import java.io.File
 import java.net.InetAddress
 import java.net.Socket
+import java.util.UUID
 import java.util.concurrent.CompletableFuture
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.TimeoutException
@@ -51,9 +52,12 @@ internal class DeviceSession(val id: String, val model: String, private val mac:
     @Volatile var elements: List<JsonObject> = emptyList()
     @Volatile var expires = Long.MAX_VALUE
 
+    /** Waits for an answer, that [fits]: one asked for earlier can still come. */
+    private class Question(val fits: (ByteArray) -> Boolean) : CompletableFuture<ByteArray>()
+
     private class Link(val socket: Socket, val forward: AutoCloseable) : AutoCloseable {
         val out = socket.getOutputStream()
-        val answers = java.util.concurrent.ConcurrentHashMap<Int, CompletableFuture<ByteArray>>()
+        val answers = java.util.concurrent.ConcurrentHashMap<Int, Question>()
         override fun close() {
             runCatching { socket.close() }
             runCatching { forward.close() }
@@ -75,6 +79,7 @@ internal class DeviceSession(val id: String, val model: String, private val mac:
             val code = runCatching {
                 runner.run(
                     root, found, model, folder,
+                    wanted = { current { true } == true },
                     onLine = { line -> current { if (state != State.RUNNING) note(line) else remember(line) } },
                     served = { port -> thread(name = "CSUI-Device-Screen", isDaemon = true) {
                         runCatching { watch(port) { current { it() } } }.onFailure { failed("Its screen can't be reached: ${it.message}") }
@@ -83,13 +88,16 @@ internal class DeviceSession(val id: String, val model: String, private val mac:
             }.getOrElse { current { note(it.message ?: it.toString()) }; -1 }
             current { unlink(); screen = blank; failed(if (code == 0) "The app has ended" else "The app isn't running (exit code $code)") }
         }
-        // Closed while it was starting.
-        if (closed != null) runner.stop()
     }
 
     private fun watch(port: Int, current: (() -> Unit) -> Unit) {
         val forward = mac.forward(port)
-        val made = Link(Socket(InetAddress.getLoopbackAddress(), port).apply { tcpNoDelay = true }, forward)
+        val made = try {
+            Link(Socket(InetAddress.getLoopbackAddress(), port).apply { tcpNoDelay = true }, forward)
+        } catch (e: Exception) {
+            forward.close()
+            throw e
+        }
         var kept = false
         current { link = made; kept = true }
         if (!kept) return made.close()
@@ -103,7 +111,7 @@ internal class DeviceSession(val id: String, val model: String, private val mac:
                     INFO -> JsonParser.parseString(payload.decodeToString()).asJsonObject.let { info ->
                         current { screen = Screen(info["width"].asDouble, info["height"].asDouble, info["dark"]?.asBoolean == true); changed.signalAll() }
                     }
-                    else -> made.answers.remove(type)?.complete(payload)
+                    else -> made.answers[type]?.let { if (it.fits(payload)) it.complete(payload) }
                 }
             }
         }
@@ -160,12 +168,12 @@ internal class DeviceSession(val id: String, val model: String, private val mac:
         }
     }
 
-    private fun ask(type: Int, message: JsonObject): ByteArray {
+    private fun ask(type: Int, message: JsonObject, fits: (ByteArray) -> Boolean = { true }): ByteArray {
         awaitApp(60)
-        // One question of a kind at a time: the answers don't say which they are for.
+        // One question of a kind at a time.
         synchronized(if (type == TREE) treeLock else shotLock) {
             val to = link ?: throw DeviceException("COMMAND_FAILED", "The app isn't running")
-            val answer = CompletableFuture<ByteArray>()
+            val answer = Question(fits)
             to.answers[type] = answer
             send(message)
             return try {
@@ -183,9 +191,13 @@ internal class DeviceSession(val id: String, val model: String, private val mac:
     private val treeLock = Any()
     private val shotLock = Any()
 
-    fun tree(): JsonObject = JsonParser.parseString(
-        ask(TREE, JsonObject().apply { addProperty("t", "command"); addProperty("s", "tree") }).decodeToString(),
-    ).asJsonObject
+    fun tree(): JsonObject {
+        fun parsed(answer: ByteArray) = JsonParser.parseString(answer.decodeToString()).asJsonObject
+        val id = UUID.randomUUID().toString()
+        return parsed(ask(TREE, json("t" to "command", "s" to "tree $id")) { runCatching { parsed(it)["id"].asString == id }.getOrDefault(false) })
+    }
+
+    // The simulator itself sends only the last picture asked for.
 
     fun screenshot(): ByteArray = ask(SCREENSHOT, JsonObject().apply { addProperty("t", "screenshot") })
         .takeIf { it.isNotEmpty() } ?: throw DeviceException("COMMAND_FAILED", "Couldn't take the screenshot")

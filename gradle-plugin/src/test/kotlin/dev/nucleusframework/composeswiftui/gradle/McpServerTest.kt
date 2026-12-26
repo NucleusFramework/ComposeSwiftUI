@@ -2,20 +2,25 @@ package dev.nucleusframework.composeswiftui.gradle
 
 import com.google.gson.JsonObject
 import com.google.gson.JsonParser
+import dev.nucleusframework.composeswiftui.agents.AgentException
 import dev.nucleusframework.composeswiftui.agents.AgentTools
 import dev.nucleusframework.composeswiftui.agents.AppleBuilds
 import dev.nucleusframework.composeswiftui.agents.BuildProblem
 import dev.nucleusframework.composeswiftui.agents.BuildResult
 import dev.nucleusframework.composeswiftui.agents.McpServer
 import dev.nucleusframework.composeswiftui.agents.PreviewModule
+import dev.nucleusframework.composeswiftui.mac.Mac
 import java.awt.image.BufferedImage
 import java.io.ByteArrayOutputStream
 import java.io.File
 import java.io.PrintStream
 import java.nio.file.Files
+import java.util.concurrent.CountDownLatch
 import javax.imageio.ImageIO
+import kotlin.concurrent.thread
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertFailsWith
 import kotlin.test.assertFalse
 import kotlin.test.assertTrue
 
@@ -88,6 +93,26 @@ class McpServerTest {
         assertEquals(listOf("app.in.agentscratch.s1.Try"), PreviewScanner.scan(code).map { it.qualifiedName })
         val named = AgentTools.scratch("", listOf("Card"), context, "s2")
         assertEquals(listOf("app.in.agentscratch.s2.CardAgentPreview"), PreviewScanner.scan(named).map { it.qualifiedName })
+    }
+
+    @Test
+    fun callsOnAProjectWaitForEachOther(): Unit = project { root ->
+        AppleBuilds(Mac(null), root.resolve("locks")).use { first ->
+            AppleBuilds(Mac(null), root.resolve("locks")).use { other ->
+                val order = java.util.Collections.synchronizedList(ArrayList<String>())
+                val code = root.resolve("scratch/s1").apply { mkdirs() }
+                val inside = CountDownLatch(1)
+                val one = thread { first.lending(root, code) { first.alone(root) { inside.countDown(); Thread.sleep(300); order += "one ${code.exists()}" } } }
+                inside.await()
+                val two = thread { first.alone(root) { order += "two ${code.exists()}" } }
+                listOf(one, two).forEach { it.join() }
+                assertEquals(listOf("one true", "two false"), order)
+                assertEquals("done", other.lending(root, code) { "done" })
+                first.close()
+                assertFailsWith<AgentException> { first.gradle(root, listOf("help"), emptyList()) }
+                Unit
+            }
+        }
     }
 
     @Test

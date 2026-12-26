@@ -182,6 +182,12 @@ internal class AgentCommands(private val gateway: DeviceGateway) {
                 ?: throw DeviceException("COMMAND_FAILED", "$ref isn't in the last snapshot", "Run `snapshot -i` for the current refs.")
         }
 
+        /** The element as it is now, or null when it has left. Its reference stays that of the last snapshot, like the others. */
+        private fun now(ref: String): JsonObject? {
+            val before = known(ref)
+            return Elements.again(before, Elements.of(session.tree()))?.apply { addProperty("ref", before.text("ref")) }
+        }
+
         private fun single(found: List<JsonObject>, what: String): JsonObject {
             if (found.isEmpty()) throw DeviceException("ELEMENT_NOT_FOUND", "Nothing on the screen matches $what", "Run `snapshot -i` to see the screen.")
             if (flags.flag("findFirst")) return found.first()
@@ -329,7 +335,7 @@ internal class AgentCommands(private val gateway: DeviceGateway) {
             val predicate = words.firstOrNull().orEmpty()
             val rest = words.drop(1)
             val selector = if (predicate == "text") rest.dropLast(1).joinToString(" ") else rest.joinToString(" ")
-            val found = if (selector.startsWith("@")) listOf(known(selector)) else Elements.select(look(), selector)
+            val found = if (selector.startsWith("@")) listOfNotNull(now(selector)) else Elements.select(look(), selector)
             val pass = when (predicate) {
                 "visible", "exists" -> found.isNotEmpty()
                 "hidden" -> found.isEmpty()
@@ -343,7 +349,7 @@ internal class AgentCommands(private val gateway: DeviceGateway) {
 
         private fun read(): JsonObject {
             val what = words.drop(1).joinToString(" ")
-            val node = if (what.startsWith("@")) known(what) else single(Elements.select(look(), what), what)
+            val node = if (what.startsWith("@")) now(what) ?: throw DeviceException("ELEMENT_NOT_FOUND", "$what isn't on the screen any more", "Run `snapshot -i` to see the screen.") else single(Elements.select(look(), what), what)
             return if (words.firstOrNull() == "attrs") json("ref" to "@${node.text("ref")}", "node" to node) else json("ref" to "@${node.text("ref")}", "text" to node.says())
         }
 

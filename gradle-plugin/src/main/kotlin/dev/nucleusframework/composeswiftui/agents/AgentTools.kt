@@ -7,7 +7,6 @@ import dev.nucleusframework.composeswiftui.analysis.ViewTree
 import dev.nucleusframework.composeswiftui.analysis.VisualParity
 import dev.nucleusframework.composeswiftui.gradle.PreviewScanner
 import dev.nucleusframework.composeswiftui.mac.Mac
-import dev.nucleusframework.composeswiftui.mac.MacCopy
 import dev.nucleusframework.composeswiftui.mac.NO_MAC
 import dev.nucleusframework.composeswiftui.mac.findXcodeApps
 import dev.nucleusframework.composeswiftui.mac.schemeOf
@@ -73,17 +72,15 @@ internal class AgentTools(private val root: File, private val mac: Mac?, builds:
         val file = folder.resolve("AgentScratch.kt")
         val ids = module.previews(file.path to source).filter { it.source == file.path }.map { it.qualifiedName }
         if (ids.isEmpty()) throw AgentException("No renderable @Preview in the code: previews are top-level, start at the beginning of a line, are @Composable and not private.")
-        folder.mkdirs()
-        file.writeText(source)
-        try {
-            return render(module, ids, index, expected, includeTree, file)
-        } finally {
-            folder.deleteRecursively()
-            mac?.let { MacCopy(it, module.root).forget(folder) }
+        return apple.lending(module.root, folder) {
+            folder.mkdirs()
+            file.writeText(source)
+            render(module, ids, index, expected, includeTree, file)
         }
     }
 
-    private fun render(module: PreviewModule, ids: List<String>, index: Int, expected: String, includeTree: Boolean, scratch: File? = null): String {
+    /** Alone in the project until the images are read: the request and the results are the same files for every call. */
+    private fun render(module: PreviewModule, ids: List<String>, index: Int, expected: String, includeTree: Boolean, scratch: File? = null): String = apple.alone(module.root) {
         val reference = expected.takeIf(String::isNotBlank)?.let(::image)
         module.request.parentFile.mkdirs()
         module.request.writeText(Gson().toJson(mapOf("previews" to ids)))
@@ -91,22 +88,25 @@ internal class AgentTools(private val root: File, private val mac: Mac?, builds:
             module.root, listOf(module.task("renderComposeSwiftUIPreviews")), listOf("-Pkotlin.incremental.native=true") + more,
             listOfNotNull(module.request, scratch), listOf(module.images, module.generated), progress,
         )
-        var result = build("--configuration-cache", "-Dorg.gradle.configuration-cache.problems=warn")
-        // Some builds can't have one.
-        if (AppleBuilds.refusesConfigurationCache(result)) {
-            module.request.writeText(Gson().toJson(mapOf("previews" to ids)))
-            result = build()
+        val result = try {
+            build("--configuration-cache", "-Dorg.gradle.configuration-cache.problems=warn").let {
+                // Some builds can't have one.
+                if (!AppleBuilds.refusesConfigurationCache(it)) return@let it
+                module.request.writeText(Gson().toJson(mapOf("previews" to ids)))
+                build()
+            }
+        } finally {
+            module.request.delete()
         }
-        module.request.delete()
         if (!result.success) {
-            return failure("The build failed", result) + scratch?.let { "\nThe scratch file was:\n```kotlin\n${it.readText()}```" }.orEmpty()
+            return@alone failure("The build failed", result) + scratch?.let { "\nThe scratch file was:\n```kotlin\n${it.readText()}```" }.orEmpty()
         }
         val variants = module.results().filter { it["id"] in ids }.groupBy { it["id"] }
             .mapValues { (_, all) -> all.sortedWith(compareBy({ number(it["key"], '~') }, { number(it["key"], '#') })).withIndex().toList() }
-        if (variants.isEmpty()) return "Nothing was rendered for ${ids.joinToString()} (the preview may not be in a source set compiled into every Apple framework)."
+        if (variants.isEmpty()) return@alone "Nothing was rendered for ${ids.joinToString()} (the preview may not be in a source set compiled into every Apple framework)."
         val shown = ids.flatMap { variants[it].orEmpty() }.filter { index < 0 || it.index == index }
         if (shown.isEmpty()) throw AgentException("No variant $index: ${variants.values.maxOf { it.size }} variant(s) rendered (indices from 0)")
-        return buildString {
+        buildString {
             appendLine("Rendered in ${result.milliseconds} ms on ${apple.host}.\n")
             shown.forEachIndexed { i, (number, preview) -> append(describe(module, number, preview, reference.takeIf { i == 0 }, includeTree)) }
             if (reference != null && shown.size > 1) appendLine("Only the first variant was compared with the expected image: pass previewIndex to pick another.")

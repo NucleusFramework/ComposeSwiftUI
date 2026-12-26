@@ -2,6 +2,7 @@ package dev.nucleusframework.composeswiftui.gradle
 
 import dev.nucleusframework.composeswiftui.devices.DeviceException
 import dev.nucleusframework.composeswiftui.devices.DeviceGateway
+import dev.nucleusframework.composeswiftui.devices.json
 import dev.nucleusframework.composeswiftui.mac.NO_MAC
 import dev.nucleusframework.composeswiftui.mac.XcodeApp
 import dev.nucleusframework.composeswiftui.mac.findXcodeApp
@@ -15,6 +16,7 @@ import org.gradle.api.tasks.Internal
 import org.gradle.api.tasks.TaskAction
 import org.gradle.work.DisableCachingByDefault
 import java.io.File
+import java.io.RandomAccessFile
 import java.net.HttpURLConnection
 import java.net.URI
 import java.nio.file.Files
@@ -53,12 +55,13 @@ abstract class T3SimulatorTask : DefaultTask() {
         // The pictures are drawn without a screen: no icon in the Dock.
         if (System.getProperty("java.awt.headless") == null) System.setProperty("java.awt.headless", "true")
         val token = token(File(System.getProperty("user.home"), ".compose-swiftui/t3-code/token.txt"))
+        val root = rootDirectory.get().asFile.canonicalFile
         val address = "http://127.0.0.1:${port.get()}"
         if (answers(address, token)) {
+            if (xcodeProject.isPresent || scheme.isPresent) app(root)?.let { choose(address, token, root, it) }
             logger.lifecycle("Compose SwiftUI: the simulators are already in T3 Code, for this project too.")
             return
         }
-        val root = rootDirectory.get().asFile.canonicalFile
         DeviceGateway({ token }, mac, { root }, { if (it == root) app(it) else findXcodeApp(it) }).use { gateway ->
             if (!gateway.start(port.get())) {
                 throw GradleException("Compose SwiftUI: another program uses the port ${port.get()}. Choose one with -PcomposeSwiftUI.t3Port=<port>, in T3 Code too.")
@@ -93,19 +96,36 @@ abstract class T3SimulatorTask : DefaultTask() {
         return found?.let { XcodeApp(it.project, scheme.orNull ?: it.scheme) }
     }
 
-    private fun answers(address: String, token: String): Boolean = runCatching {
-        val connection = URI("$address/v1/identity").toURL().openConnection() as HttpURLConnection
-        connection.connectTimeout = 1000
-        connection.readTimeout = 2000
-        connection.setRequestProperty("Authorization", "Bearer $token")
-        connection.responseCode == 200
-    }.getOrDefault(false)
+    private fun answers(address: String, token: String): Boolean = runCatching { ask("$address/v1/identity", token).responseCode == 200 }.getOrDefault(false)
+
+    /** Tells the task that runs which app this project has. */
+    private fun choose(address: String, token: String, root: File, app: XcodeApp) {
+        val told = runCatching {
+            val connection = ask(address + DeviceGateway.APP, token)
+            connection.requestMethod = "PUT"
+            connection.doOutput = true
+            connection.outputStream.use { it.write(json("root" to root.path, "project" to app.project.path, "scheme" to app.scheme).toString().toByteArray()) }
+            connection.responseCode == 200
+        }.getOrDefault(false)
+        if (!told) logger.warn("Compose SwiftUI: the t3Simulator that runs doesn't take the Xcode project of this one. Stop it, then start it here.")
+    }
+
+    private fun ask(address: String, token: String) = (URI(address).toURL().openConnection() as HttpURLConnection).apply {
+        connectTimeout = 1000
+        readTimeout = 2000
+        setRequestProperty("Authorization", "Bearer $token")
+    }
 }
 
 /** The token kept in [file], made the first time; only its owner can read it. */
 internal fun token(file: File): String {
-    file.takeIf(File::isFile)?.readText()?.trim()?.takeIf(String::isNotEmpty)?.let { return it }
     file.parentFile.mkdirs()
+    // Two tasks started together have the same one.
+    return RandomAccessFile(file.resolveSibling("${file.name}.lock"), "rw").use { lock -> lock.channel.lock().use { readOrMakeToken(file) } }
+}
+
+private fun readOrMakeToken(file: File): String {
+    file.takeIf(File::isFile)?.readText()?.trim()?.takeIf(String::isNotEmpty)?.let { return it }
     file.delete()
     file.createNewFile()
     // Windows has no such permissions: the folder of the user is theirs.

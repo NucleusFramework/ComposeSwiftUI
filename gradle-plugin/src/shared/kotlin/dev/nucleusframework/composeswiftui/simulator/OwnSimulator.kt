@@ -97,7 +97,7 @@ object OwnSimulator {
      */
     fun runFunction(
         directory: String, device: String, port: Int, xcodeProject: String, scheme: String, configuration: String,
-        derivedData: String, buildLock: String, data: String = "$derivedData/simulator-data",
+        derivedData: String, buildLock: String, data: String = "$derivedData/simulator-data", elements: Boolean = false,
     ): String = """
         run() {
           echo ${quote("Building $scheme…")}
@@ -109,7 +109,7 @@ object OwnSimulator {
           app=${'$'}(ls -td ${quote(derivedData)}/Build/Products/${quote(configuration)}-iphonesimulator/*.app 2>/dev/null | grep -v -- '-Runner.app${'$'}' | head -1)
           [[ -z ${'$'}app ]] && { echo "The build produced no app"; return 1; }
           ${quote("$directory/SimulatorHost")} newest ${quote("$directory/SimulatorDevice.dylib")} "${'$'}app" --device ${quote(device)} \
-            --data ${quote(data)}/${'$'}{app:t:r} --serve $port </dev/null 2>&1 \
+            --data ${quote(data)}/${'$'}{app:t:r} --serve $port${if (elements) " --env COMPOSE_SWIFTUI_SIMULATOR_ELEMENTS=1" else ""} </dev/null 2>&1 \
             | grep --line-buffered -vE 'is implemented in both|nwi_state: registration failed|Unable to bootstrap_check_in|simulator graphics quality override'
           return ${'$'}{pipestatus[1]}
         }

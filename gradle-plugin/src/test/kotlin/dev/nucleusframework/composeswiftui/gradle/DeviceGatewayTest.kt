@@ -96,6 +96,29 @@ class DeviceGatewayTest {
     }
 
     @Test
+    fun quotedValuesKeepTheirBars() {
+        val bars = Elements.of(JsonParser.parseString("""{"nodes":[{"type":"Button","label":"A || B"},{"type":"Button","label":"Don't"}]}""").asJsonObject)
+        fun found(selector: String) = Elements.select(bars, selector).map { it["ref"].asString }
+        assertEquals(listOf("e1"), found("label=\"A || B\""))
+        assertEquals(listOf("e1"), found("id=none || label='A || B'"))
+        assertEquals(listOf("e2"), found("nothing || Don't"))
+        assertEquals(listOf("e2"), found("Don't || nothing"))
+    }
+
+    @Test
+    fun findsAnElementAgainOnANewScreen() {
+        fun screen(vararg nodes: String) = Elements.of(JsonParser.parseString("""{"nodes":[${nodes.joinToString()}]}""").asJsonObject)
+        fun node(label: String, y: Int, more: String = "") = """{"type":"Button","label":"$label","rect":{"x":0,"y":$y,"width":10,"height":10}$more}"""
+        val (add, named) = screen(node("Add", 10), node("One", 50, ""","identifier":"count""""))
+        val after = screen(node("Add", 300), node("Add", 12, ""","enabled":false"""), node("Two", 90, ""","identifier":"count""""))
+        assertEquals("e2", Elements.again(add, after)!!["ref"].asString)
+        assertEquals("Two", Elements.again(named, after)!!["label"].asString)
+        assertEquals("Remove", Elements.again(add, screen(node("Remove", 10)))!!["label"].asString)
+        assertNull(Elements.again(add, screen(node("Remove", 40))))
+        assertNull(Elements.again(named, screen(node("One", 50))))
+    }
+
+    @Test
     fun differencesSayWhatCameAndLeft() {
         val change = Elements.difference(screen.take(3), screen.drop(1))
         assertEquals("""{"additions":2,"removals":1,"unchanged":2}""", change["summary"].toString())

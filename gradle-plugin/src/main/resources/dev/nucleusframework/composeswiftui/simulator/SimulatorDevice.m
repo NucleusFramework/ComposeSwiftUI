@@ -974,7 +974,16 @@ static void notify(const char *name, int64_t state) {
 
 // MARK: - What is on the screen, in words
 
-static BOOL describing; // the app keeps its accessibility tree: not before it is asked for, it has a cost
+static BOOL describing; // the app keeps its accessibility tree: only once it is asked for, it has a cost
+
+static void keepElements(void) {
+    describing = YES;
+    void *ax = dlopen("/usr/lib/libAccessibility.dylib", RTLD_NOW);
+    for (NSString *name in @[@"_AXSApplicationAccessibilitySetEnabled", @"_AXSSetAutomationEnabled"]) {
+        void (*enable)(int) = dlsym(ax, name.UTF8String);
+        if (enable) enable(1);
+    }
+}
 
 static NSString *words(id s) {
     if ([s isKindOfClass:NSAttributedString.class]) s = [s string];
@@ -1019,16 +1028,23 @@ static NSString *containerOf(id e) {
     return nil;
 }
 
-static void describe(id e, NSInteger parent, int depth, NSMutableArray *to, NSHashTable *seen) {
+static BOOL concealed(id e) {
+    return ([e isKindOfClass:UIView.class] && ([e isHidden] || [e alpha] < 0.01))
+        || ([e respondsToSelector:@selector(accessibilityElementsHidden)] && [e accessibilityElementsHidden]);
+}
+
+/** Adds the elements of `e` that are in `clip`, what the screen and the scroll views around show, with the part of them in it. */
+static void describe(id e, CGRect clip, NSInteger parent, int depth, NSMutableArray *to, NSHashTable *seen) {
     if (depth > 60 || to.count > 1500 || [seen containsObject:e]) return;
     [seen addObject:e];
-    if ([e isKindOfClass:UIView.class] && ([e isHidden] || [e alpha] < 0.01)) return;
-    if ([e respondsToSelector:@selector(accessibilityElementsHidden)] && [e accessibilityElementsHidden]) return;
+    if (concealed(e)) return;
     BOOL leaf = [e isAccessibilityElement];
     NSString *type = leaf ? nil : containerOf(e);
-    CGRect screenful = {CGPointZero, size}, r = leaf || !type ? [e accessibilityFrame] : [e convertRect:[e bounds] toView:nil];
+    CGRect r = leaf || !type ? [e accessibilityFrame] : [e convertRect:[e bounds] toView:nil];
     if (leaf || type) {
-        if (CGRectIsNull(r) || CGRectIsInfinite(r) || r.size.width < 1 || r.size.height < 1 || !CGRectIntersectsRect(CGRectInset(r, -0.5, -0.5), screenful)) { if (leaf) return; type = nil; }
+        // Its middle is where it is tapped: only what is seen of it counts.
+        r = CGRectIsInfinite(r) ? CGRectNull : CGRectIntersection(r, clip);
+        if (CGRectIsNull(r) || r.size.width < 1 || r.size.height < 1) { if (leaf) return; type = nil; }
     }
     if (leaf || type) {
         UIAccessibilityTraits t = [e accessibilityTraits];
@@ -1058,23 +1074,19 @@ static void describe(id e, NSInteger parent, int depth, NSMutableArray *to, NSHa
         [to addObject:n];
         if (leaf) return;
     }
+    if ([e isKindOfClass:UIScrollView.class]) clip = CGRectIntersection(clip, [e convertRect:[e bounds] toView:nil]);
     NSArray *all = parts(e);
     // What is modal hides what is beside it.
-    for (id x in all.reverseObjectEnumerator) if ([x respondsToSelector:@selector(accessibilityViewIsModal)] && [x accessibilityViewIsModal]) { all = @[x]; break; }
-    for (id x in all) describe(x, parent, depth + 1, to, seen);
+    for (id x in all.reverseObjectEnumerator) if ([x respondsToSelector:@selector(accessibilityViewIsModal)] && [x accessibilityViewIsModal] && !concealed(x)) { all = @[x]; break; }
+    for (id x in all) describe(x, clip, parent, depth + 1, to, seen);
 }
 
-/** Sends the elements on the screen, those of the accessibility of the app, as JSON. */
-static void sendTree(void) {
+/** Sends the elements on the screen, those of the accessibility of the app, as JSON with the `asked` of who wants them. */
+static void sendTree(NSString *asked) {
     if (!describing) {
-        describing = YES;
-        void *ax = dlopen("/usr/lib/libAccessibility.dylib", RTLD_NOW);
-        for (NSString *name in @[@"_AXSApplicationAccessibilitySetEnabled", @"_AXSSetAutomationEnabled"]) {
-            void (*enable)(int) = dlsym(ax, name.UTF8String);
-            if (enable) enable(1);
-        }
+        keepElements();
         // SwiftUI makes its elements once it knows.
-        dispatch_after(dispatch_time(DISPATCH_TIME_NOW, 500 * NSEC_PER_MSEC), dispatch_get_main_queue(), ^{ sendTree(); });
+        dispatch_after(dispatch_time(DISPATCH_TIME_NOW, 500 * NSEC_PER_MSEC), dispatch_get_main_queue(), ^{ sendTree(asked); });
         return;
     }
     NSDictionary *info = NSBundle.mainBundle.infoDictionary;
@@ -1088,10 +1100,10 @@ static void sendTree(void) {
         if (!w || [w isKindOfClass:NSClassFromString(@"SimulatorStatusBarWindow")]) continue;
         UIViewController *top = w.rootViewController;
         while (top.presentedViewController && !top.presentedViewController.isBeingDismissed) top = top.presentedViewController;
-        describe(top != w.rootViewController && top.viewIfLoaded.window == w ? top.view : w, 0, 0, all, seen);
+        describe(top != w.rootViewController && top.viewIfLoaded.window == w ? top.view : w, (CGRect){CGPointZero, size}, 0, 0, all, seen);
     }
     NSData *json = [NSJSONSerialization dataWithJSONObject:@{
-        @"app": all[0][@"label"], @"bundle": NSBundle.mainBundle.bundleIdentifier ?: @"", @"active": away == UIApplicationStateActive ? @YES : @NO, @"nodes": all,
+        @"id": asked, @"app": all[0][@"label"], @"bundle": NSBundle.mainBundle.bundleIdentifier ?: @"", @"active": away == UIApplicationStateActive ? @YES : @NO, @"nodes": all,
     } options:0 error:nil];
     xpc_object_t r = message("tree", NULL);
     xpc_dictionary_set_data(r, "json", json.bytes, json.length);
@@ -1125,7 +1137,7 @@ static void received(xpc_object_t m) {
         NSURL *url = [NSURL URLWithString:text];
         if (url) [UIApplication.sharedApplication.delegate application:UIApplication.sharedApplication openURL:url options:@{}];
     } else if ([k isEqual:@"tree"]) {
-        sendTree();
+        sendTree(text);
     } else if ([k isEqual:@"leave"]) {
         leave(YES);
     } else if ([k isEqual:@"windows"]) {
@@ -1554,6 +1566,8 @@ __attribute__((constructor)) static void start(void) {
     // Also loaded into the services of the runtime, which only need the replaced functions.
     if (strcmp(getenv("COMPOSE_SWIFTUI_SIMULATOR_APP") ?: "", NSProcessInfo.processInfo.arguments[0].UTF8String)) return;
     mark("loaded");
+    // For agents: on a device never used, what is already on the screen when it is asked for stays without its elements.
+    if (getenv("COMPOSE_SWIFTUI_SIMULATOR_ELEMENTS")) keepElements();
     readDevice();
     replaceStatic(@"CADisplay", @"displays", ^id(id me) { return @[display()]; });
     replaceStatic(@"CADisplay", @"mainDisplay", ^id(id me) { return display(); });

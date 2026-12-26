@@ -48,12 +48,44 @@ internal object Elements {
      * alternative that finds something counts.
      */
     fun select(all: List<JsonObject>, selector: String): List<JsonObject> {
-        for (alternative in selector.split("||")) {
+        for (alternative in alternatives(selector)) {
             val terms = terms(alternative.trim()) ?: listOf("text" to alternative.trim().trim('"'))
             val found = all.filter { node -> terms.all { (key, value) -> matches(node, key, value) } }
             if (found.isNotEmpty()) return found
         }
         return emptyList()
+    }
+
+    /** Splits at `||`, except in a quoted value. */
+    private fun alternatives(selector: String): List<String> {
+        val found = ArrayList<String>()
+        var from = 0
+        var at = 0
+        while (at < selector.length) {
+            val quoted = if (selector[at] in "\"'" && (at == 0 || selector[at - 1] == '=' || selector.substring(from, at).isBlank())) QUOTED.matchAt(selector, at) else null
+            when {
+                quoted != null -> at = quoted.range.last + 1
+                selector.startsWith("||", at) -> { found += selector.substring(from, at); at += 2; from = at }
+                else -> at++
+            }
+        }
+        return found + selector.substring(from)
+    }
+
+    private val QUOTED = Regex(""""(?:[^"\\]|\\.)*"|'[^']*'""")
+
+    /**
+     * [node], of an earlier screen, among the elements of this one: the one with its identifier, else its label, else its
+     * place; the nearest when there are several. Null when it has left.
+     */
+    fun again(node: JsonObject, all: List<JsonObject>): JsonObject? {
+        fun JsonObject.corner() = getAsJsonObject("rect").let { it["x"].asDouble to it["y"].asDouble }
+        val (x, y) = node.corner()
+        fun distance(other: JsonObject) = other.corner().let { (a, b) -> Math.hypot(a - x, b - y) }
+        val alike = all.filter { it.text("type") == node.text("type") }
+        val key = listOf("identifier", "label").firstOrNull { node.text(it).isNotEmpty() }
+        val named = if (key == null) emptyList() else alike.filter { it.text(key) == node.text(key) }
+        return named.minByOrNull(::distance) ?: if (key == "identifier") null else alike.filter { it.text("identifier").isEmpty() && distance(it) < 2 }.minByOrNull(::distance)
     }
 
     private fun terms(text: String): List<Pair<String, String>>? {
