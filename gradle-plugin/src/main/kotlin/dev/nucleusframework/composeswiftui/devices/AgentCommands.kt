@@ -1,14 +1,13 @@
-package dev.nucleusframework.composeswiftui.desktop.devices
+package dev.nucleusframework.composeswiftui.devices
 
 import com.google.gson.JsonArray
 import com.google.gson.JsonNull
 import com.google.gson.JsonObject
-import dev.nucleusframework.composeswiftui.desktop.core.DesktopLog
-import dev.nucleusframework.composeswiftui.desktop.devices.Elements.center
-import dev.nucleusframework.composeswiftui.desktop.devices.Elements.flag
-import dev.nucleusframework.composeswiftui.desktop.devices.Elements.line
-import dev.nucleusframework.composeswiftui.desktop.devices.Elements.says
-import dev.nucleusframework.composeswiftui.desktop.devices.Elements.text
+import dev.nucleusframework.composeswiftui.devices.Elements.center
+import dev.nucleusframework.composeswiftui.devices.Elements.flag
+import dev.nucleusframework.composeswiftui.devices.Elements.line
+import dev.nucleusframework.composeswiftui.devices.Elements.says
+import dev.nucleusframework.composeswiftui.devices.Elements.text
 import java.util.UUID
 import java.util.concurrent.ConcurrentHashMap
 
@@ -28,7 +27,7 @@ internal class AgentCommands(private val gateway: DeviceGateway) {
             answer.add("result", json("ok" to true, "data" to run(message.text("method"), params)))
             answer
         } catch (e: Exception) {
-            if (e !is DeviceException) DesktopLog.warn("Device command failed", e)
+            if (e !is DeviceException) deviceLog.warn("Device command failed", e)
             val code = (e as? DeviceException)?.code ?: "COMMAND_FAILED"
             answer.add("error", json("code" to -32000, "message" to e.message.orEmpty(), "data" to json("code" to code, "message" to (e.message ?: e.toString()), "hint" to (e as? DeviceException)?.hint)))
             answer

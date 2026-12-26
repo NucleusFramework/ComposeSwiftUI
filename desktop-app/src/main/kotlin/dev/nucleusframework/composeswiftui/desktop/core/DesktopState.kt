@@ -4,7 +4,6 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
-import dev.nucleusframework.composeswiftui.desktop.devices.DeviceGateway
 import dev.nucleusframework.composeswiftui.desktop.mcp.HttpMcpServer
 import dev.nucleusframework.composeswiftui.desktop.mcp.McpDispatcher
 import kotlinx.coroutines.CoroutineScope
@@ -90,10 +89,6 @@ class DesktopState : AutoCloseable {
     )
     val mcpServer = HttpMcpServer(mcpDispatcher)
 
-    private val devices = DeviceGateway({ settings.devicesToken }, { projectRoot })
-    var devicesUrl by mutableStateOf<String?>(null)
-        private set
-
     private val renderListener = object : PreviewRenderListener {
         override fun renderingStarted(module: PreviewModule, ids: Set<String>) {
             onUi {
@@ -153,8 +148,6 @@ class DesktopState : AutoCloseable {
     fun applyMcpSettings() {
         mcpServer.applySettings(settings.mcpEnabled, settings.mcpPort)
         mcpUrl = mcpServer.url
-        if (settings.devicesEnabled) devices.start(settings.devicesPort) else devices.close()
-        devicesUrl = devices.url
     }
 
     fun openProject(dir: File) {
@@ -381,7 +374,6 @@ class DesktopState : AutoCloseable {
         watcher?.close()
         iosRunner.stop()
         mcpServer.close()
-        devices.close()
         renderer.removeListener(renderListener)
         uiScope.cancel()
         pool.shutdownNow()

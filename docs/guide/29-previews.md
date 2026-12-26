@@ -386,20 +386,33 @@ compiled on the Mac on first use.
 
 ### The simulators in T3 Code
 
-The standalone app can lend the simulators of Compose SwiftUI to [T3 Code](https://github.com/pingdotgg/t3code), which then shows
-them in its Device panel, beside its own:
+[T3 Code](https://github.com/pingdotgg/t3code) can show the simulators of Compose SwiftUI in its Device panel, beside its own:
 
-1. In Compose SwiftUI Studio, turn on *Settings › Simulators in T3 Code*. On Linux and Windows, the remote Mac has to be set.
-2. In T3 Code, *Settings › Devices › Add source › Simlock pool*, with the address and the token Studio gives.
-3. In the Device panel of a thread, open an iPhone or an iPad: the iOS app of the project of the thread is built, then runs there.
-   The build shows on the screen of the device. When the app has ended, a click builds and runs it again.
+```shell
+./gradlew t3Simulator
+```
+
+The task prints an address and a token, for *Settings › Devices › Add source › Simlock pool* in T3 Code. They stay the same: this
+is done once, for all your projects. Then open an iPhone or an iPad in the Device panel of a thread: the iOS app of the thread's
+project is built, then runs there. The build shows on the screen of the device. When the app has ended, a click builds and runs it
+again.
+
+The simulators are there until `Ctrl+C`. One task is enough for all the projects of the computer: a second one says so and ends. From
+Linux or Windows, name the Mac in `~/.gradle/gradle.properties`, as `ssh` takes it, with key authentication:
+
+```properties
+composeSwiftUI.remoteMac=user@my-mac.local
+```
+
+`composeSwiftUI { xcodeProject; xcodeScheme }` choose the app of the project, when the first one found isn't the right one, and
+`-PcomposeSwiftUI.t3Port` another port than 64390.
 
 Agents drive the app with `agent-device`: `snapshot`, `press`, `fill`, `type`, `scroll`, `swipe`, `back`, `find`, `wait`, `is`, `get`,
 `screenshot`, `settings appearance`, `orientation`. `open --relaunch` builds the app again, after a change to the code. `logs`,
 gestures with two fingers and recordings aren't there. The keys of the panel are those of an American keyboard.
 
-Studio has to stay open; `compose-swiftui-mcp --devices` does the same without a window. It listens on this computer only, and
-answers only who has the token, which gives the use of the Mac's builds: keep it to yourself.
+The task listens on this computer only, and answers only who has the token, which gives the use of the Mac's builds: keep it to
+yourself. It is in `~/.compose-swiftui/t3-code/token.txt`.
 
 ### Running the app
 

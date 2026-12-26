@@ -1,11 +1,7 @@
-package dev.nucleusframework.composeswiftui.desktop.devices
+package dev.nucleusframework.composeswiftui.devices
 
 import com.google.gson.JsonObject
 import com.google.gson.JsonParser
-import dev.nucleusframework.composeswiftui.desktop.core.DesktopLog
-import dev.nucleusframework.composeswiftui.desktop.core.IosAppRunner
-import dev.nucleusframework.composeswiftui.desktop.core.MacHosts
-import dev.nucleusframework.composeswiftui.desktop.core.PreviewAgent
 import dev.nucleusframework.composeswiftui.simulator.OwnSimulator
 import java.io.DataInputStream
 import java.io.File
@@ -19,13 +15,13 @@ import kotlin.concurrent.thread
 import kotlin.concurrent.withLock
 
 /** What an agent or a person is told when a device can't do what they ask. */
-class DeviceException(val code: String, message: String, val hint: String? = null) : Exception(message)
+internal class DeviceException(val code: String, message: String, val hint: String? = null) : Exception(message)
 
 /**
  * A device someone holds: a simulator of Compose SwiftUI with the iOS app of [project] on it, whose files are in [folder]. While the app is being built,
  * and when it has ended, the screen says so.
  */
-class DeviceSession(val id: String, val model: String) : AutoCloseable {
+internal class DeviceSession(val id: String, val model: String, private val mac: Mac, private val app: (File) -> XcodeApp?) : AutoCloseable {
     enum class State { BUILDING, RUNNING, ENDED }
 
     /** The screen in points, the way it is held. */
@@ -33,7 +29,7 @@ class DeviceSession(val id: String, val model: String) : AutoCloseable {
 
     @Volatile var project: File? = null
     @Volatile var folder = ""
-    private val runner = IosAppRunner()
+    private val runner = DeviceApp(mac)
     private val lock = ReentrantLock()
     private val changed = lock.newCondition()
     private val blank = if (model.startsWith("iPad")) Screen(834.0, 1194.0) else Screen(402.0, 874.0)
@@ -72,31 +68,25 @@ class DeviceSession(val id: String, val model: String) : AutoCloseable {
         val root = project ?: return Unit.also { failed("Open the device from a thread whose project has an iOS app") }
         note("Looking for the iOS app of ${root.name}")
         thread(name = "CSUI-Device", isDaemon = true) {
-            val xcode = PreviewAgent.discoverXcodeProjects(root).firstOrNull()
-            if (xcode == null) { failed("No Xcode project in ${root.path}"); return@thread }
-            runner.start(
-                projectRoot = root, xcodeProject = xcode.path, scheme = scheme(xcode), configuration = "Debug", simulator = OwnSimulator.id(model),
-                onLine = { line -> current { if (state != State.RUNNING) note(line) else remember(line) } },
-                onExit = { code -> current { unlink(); screen = blank; failed(if (code == 0) "The app has ended" else "The app isn't running (exit code $code)") } },
-                data = folder,
-                served = { port -> thread(name = "CSUI-Device-Screen", isDaemon = true) {
-                    runCatching { watch(port) { current { it() } } }.onFailure { failed("Its screen can't be reached: ${it.message}") }
-                } },
-            )
-            // Closed while it was starting.
-            if (closed != null) runner.stop()
+            val found = app(root)
+            if (found == null) { failed("No Xcode project in ${root.path}"); return@thread }
+            val code = runCatching {
+                runner.run(
+                    root, found, model, folder,
+                    onLine = { line -> current { if (state != State.RUNNING) note(line) else remember(line) } },
+                    served = { port -> thread(name = "CSUI-Device-Screen", isDaemon = true) {
+                        runCatching { watch(port) { current { it() } } }.onFailure { failed("Its screen can't be reached: ${it.message}") }
+                    } },
+                )
+            }.getOrElse { current { note(it.message ?: it.toString()) }; -1 }
+            current { unlink(); screen = blank; failed(if (code == 0) "The app has ended" else "The app isn't running (exit code $code)") }
         }
-    }
-
-    /** A scheme of the project, when it has none of its own name. */
-    private fun scheme(xcode: File): String {
-        val shared = File(xcode, "xcshareddata/xcschemes").list().orEmpty().filter { it.endsWith(".xcscheme") }.map { it.removeSuffix(".xcscheme") }.sorted()
-        return xcode.nameWithoutExtension.takeIf { it in shared || shared.isEmpty() } ?: shared.first()
+        // Closed while it was starting.
+        if (closed != null) runner.stop()
     }
 
     private fun watch(port: Int, current: (() -> Unit) -> Unit) {
-        val shell = MacHosts.shell() ?: return
-        val forward = shell.forward(port)
+        val forward = mac.forward(port)
         val made = Link(Socket(InetAddress.getLoopbackAddress(), port).apply { tcpNoDelay = true }, forward)
         var kept = false
         current { link = made; kept = true }
@@ -207,7 +197,7 @@ class DeviceSession(val id: String, val model: String) : AutoCloseable {
         }
         unlink()
         runner.stop()
-        DesktopLog.info("Device $model closed: $reason")
+        deviceLog.lifecycle("Device $model closed: $reason")
     }
 
     override fun close() = close("closed")

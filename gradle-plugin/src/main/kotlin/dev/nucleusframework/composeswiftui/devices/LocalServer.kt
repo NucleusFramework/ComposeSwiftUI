@@ -1,6 +1,5 @@
-package dev.nucleusframework.composeswiftui.desktop.devices
+package dev.nucleusframework.composeswiftui.devices
 
-import dev.nucleusframework.composeswiftui.desktop.core.DesktopLog
 import java.io.BufferedInputStream
 import java.io.BufferedOutputStream
 import java.io.DataInputStream
@@ -15,7 +14,7 @@ import java.util.Base64
 import java.util.concurrent.Executors
 
 /** A request, with what answers it: once, with one of [reply], [stream] or [webSocket]. */
-class LocalRequest(val method: String, val path: String, val headers: Map<String, String>, val body: ByteArray, private val out: OutputStream, private val input: InputStream) {
+internal class LocalRequest(val method: String, val path: String, val headers: Map<String, String>, val body: ByteArray, private val out: OutputStream, private val input: InputStream) {
     var keepAlive = true
         private set
     var answered = false
@@ -65,7 +64,7 @@ class LocalRequest(val method: String, val path: String, val headers: Map<String
 }
 
 /** The server side of a web socket (RFC 6455), for short binary messages. */
-class WebSocket(private val input: DataInputStream, private val out: OutputStream) {
+internal class WebSocket(private val input: DataInputStream, private val out: OutputStream) {
     fun send(message: ByteArray) = frame(BINARY, message)
 
     /** Tells the client why it ends. */
@@ -124,29 +123,26 @@ class WebSocket(private val input: DataInputStream, private val out: OutputStrea
 }
 
 /** An HTTP/1.1 server on 127.0.0.1. The JDK's has no web sockets. */
-class LocalServer(private val handle: (LocalRequest) -> Unit) : AutoCloseable {
+internal class LocalServer(private val handle: (LocalRequest) -> Unit) : AutoCloseable {
     private var server: ServerSocket? = null
     private val pool = Executors.newCachedThreadPool { Thread(it, "CSUI-Devices").apply { isDaemon = true } }
     val port: Int? get() = server?.localPort
 
-    /** Listens on [from], or on one of the ports after it; false when none is free. */
-    fun start(from: Int): Boolean {
-        for (candidate in from until from + 10) {
-            val created = try {
-                ServerSocket(candidate, 50, InetAddress.getLoopbackAddress())
-            } catch (_: BindException) {
-                continue
-            }
-            server = created
-            pool.execute {
-                while (true) {
-                    val client = runCatching { created.accept() }.getOrNull() ?: break
-                    pool.execute { client.use { runCatching { serve(it) } } }
-                }
-            }
-            return true
+    /** Listens on [port], 0 for any; false when another program does. */
+    fun start(port: Int): Boolean {
+        val created = try {
+            ServerSocket(port, 50, InetAddress.getByName("127.0.0.1"))
+        } catch (_: BindException) {
+            return false
         }
-        return false
+        server = created
+        pool.execute {
+            while (true) {
+                val client = runCatching { created.accept() }.getOrNull() ?: break
+                pool.execute { client.use { runCatching { serve(it) } } }
+            }
+        }
+        return true
     }
 
     private fun serve(client: Socket) {
@@ -173,7 +169,7 @@ class LocalServer(private val handle: (LocalRequest) -> Unit) : AutoCloseable {
                 if (!request.answered) request.reply(404, "{}".toByteArray())
             } catch (e: Exception) {
                 if (request.answered) return
-                DesktopLog.warn("Device request $method ${request.path} failed", e)
+                deviceLog.warn("Device request $method ${request.path} failed", e)
                 request.reply(500, "{}".toByteArray())
             }
             if (!request.keepAlive || headers["connection"]?.lowercase() == "close") return

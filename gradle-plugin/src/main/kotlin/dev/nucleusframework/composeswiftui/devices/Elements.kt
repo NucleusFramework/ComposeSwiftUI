@@ -1,4 +1,4 @@
-package dev.nucleusframework.composeswiftui.desktop.devices
+package dev.nucleusframework.composeswiftui.devices
 
 import com.google.gson.JsonObject
 

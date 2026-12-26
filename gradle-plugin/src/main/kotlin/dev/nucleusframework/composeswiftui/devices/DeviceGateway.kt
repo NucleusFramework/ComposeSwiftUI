@@ -1,11 +1,9 @@
-package dev.nucleusframework.composeswiftui.desktop.devices
+package dev.nucleusframework.composeswiftui.devices
 
 import com.google.gson.Gson
 import com.google.gson.JsonArray
 import com.google.gson.JsonObject
 import com.google.gson.JsonParser
-import dev.nucleusframework.composeswiftui.desktop.core.DesktopLog
-import dev.nucleusframework.composeswiftui.desktop.core.MacHosts
 import dev.nucleusframework.composeswiftui.simulator.OwnSimulator
 import java.io.File
 import java.nio.ByteBuffer
@@ -23,7 +21,12 @@ import java.util.concurrent.TimeUnit
  * devices: `/v1/catalog` and `/v1/leases/…` for the panel, and `/v1/agent-device` for agent-device ([AgentCommands]).
  * It listens on 127.0.0.1 only, and every request needs the token.
  */
-class DeviceGateway(private val token: () -> String, private val defaultProject: () -> File?) : AutoCloseable {
+internal class DeviceGateway(
+    private val token: () -> String,
+    private val mac: Mac,
+    private val defaultProject: () -> File?,
+    private val app: (File) -> XcodeApp? = ::findXcodeApp,
+) : AutoCloseable {
     private val gson = Gson()
     private val sessions = ConcurrentHashMap<String, DeviceSession>()
     private val commands = AgentCommands(this)
@@ -44,13 +47,12 @@ class DeviceGateway(private val token: () -> String, private val defaultProject:
         timer = Executors.newSingleThreadScheduledExecutor { Thread(it, "CSUI-Devices-Timer").apply { isDaemon = true } }.also {
             it.scheduleWithFixedDelay({ runCatching { sessions.values.filter { s -> System.currentTimeMillis() > s.expires }.forEach { s -> end(s, "expired") } } }, 15, 15, TimeUnit.SECONDS)
         }
-        DesktopLog.info("Devices served at $url")
         return true
     }
 
     @Synchronized
     override fun close() {
-        sessions.values.toList().forEach { end(it, "Compose SwiftUI Studio stopped") }
+        sessions.values.toList().forEach { end(it, "t3Simulator was stopped") }
         timer?.shutdownNow()
         server?.close()
         server = null
@@ -60,15 +62,19 @@ class DeviceGateway(private val token: () -> String, private val defaultProject:
     @Synchronized
     fun catalog(): Catalog {
         catalog?.takeIf { System.currentTimeMillis() - it.first < CATALOG_AGE }?.let { return it.second }
-        val shell = MacHosts.shell() ?: throw DeviceException("COMMAND_FAILED", MacHosts.NO_MAC)
-        fun run(command: String, input: ByteArray?) = shell.run(command, input, timeoutSeconds = 120).let { it.exitCode to it.output }
-        val devices = OwnSimulator.devices(run = ::run)
+        fun run(command: String, input: ByteArray?) = mac.run(command, input).let { it.exitCode to it.output }
+        val devices = try {
+            OwnSimulator.devices(run = ::run)
+        } catch (e: IllegalStateException) {
+            throw DeviceException("COMMAND_FAILED", e.message.orEmpty())
+        }
+        if (devices.isEmpty()) throw DeviceException("COMMAND_FAILED", "The Mac has no iOS simulator runtime. Install one in Xcode > Settings > Components.")
         // The path of the runtime the devices were listed for has its version.
         val version = Regex("""iOS (\d+(?:\.\d+)*)\.simruntime""").find(run("cat ~/.compose-swiftui/simulator/runtime.txt", null).second)?.groupValues?.get(1) ?: "27"
-        return Catalog(version, devices).also { if (devices.isNotEmpty()) catalog = System.currentTimeMillis() to it }
+        return Catalog(version, devices).also { catalog = System.currentTimeMillis() to it }
     }
 
-    /** The project a request comes from: the one its folder is in, else the one open in Studio. */
+    /** The project a request comes from: the one its folder is in, else the one of the Gradle build. */
     private fun projectOf(folder: String?): File? {
         val from = folder?.takeIf { it.isNotBlank() }?.let(::File)?.takeIf { it.isDirectory }?.canonicalFile
         val home = File(System.getProperty("user.home")).canonicalFile
@@ -84,7 +90,7 @@ class DeviceGateway(private val token: () -> String, private val defaultProject:
         val known = catalog().devices
         val name = if (model.isNullOrBlank()) known.firstOrNull { it == "iPhone 17" } ?: known.firstOrNull() else known.firstOrNull { it.equals(model.trim(), ignoreCase = true) }
         name ?: throw DeviceException("DEVICE_NOT_FOUND", "No device \"$model\"", "Devices: ${known.joinToString()}")
-        return DeviceSession(id, name).also { sessions[id] = it }
+        return DeviceSession(id, name, mac, app).also { sessions[id] = it }
     }
 
     /** Builds and runs the app of the project [folder] is in. */

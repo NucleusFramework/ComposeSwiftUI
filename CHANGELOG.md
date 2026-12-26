@@ -4,9 +4,9 @@
 
 ### Added
 
-- **The simulators of Compose SwiftUI in T3 Code**: the standalone app lends them to its Device panel (*Settings › Simulators in
-  T3 Code*). Opening an iPhone or an iPad there builds and runs the iOS app of the thread's project, live, with clicks and keys, and
-  the agents drive it with agent-device. Without a window: `compose-swiftui-mcp --devices`.
+- **The simulators of Compose SwiftUI in T3 Code**: `./gradlew t3Simulator` shows them in its Device panel. Opening an iPhone or an
+  iPad there builds and runs the iOS app of the thread's project, live, with clicks and keys, and the agents drive it with
+  agent-device. From Linux and Windows, on the Mac named by `composeSwiftUI.remoteMac`.
 - `tree`, a command of the simulator: the elements on the screen, as JSON.
 
 ## 1.3.0

@@ -1,22 +1,28 @@
-package dev.nucleusframework.composeswiftui.desktop
+package dev.nucleusframework.composeswiftui.gradle
 
 import com.google.gson.JsonParser
-import dev.nucleusframework.composeswiftui.desktop.devices.DeviceGateway
-import dev.nucleusframework.composeswiftui.desktop.devices.Elements
-import dev.nucleusframework.composeswiftui.desktop.devices.LocalServer
-import org.junit.Assert.assertArrayEquals
-import org.junit.Assert.assertEquals
-import org.junit.Assert.assertTrue
-import org.junit.Test
+import dev.nucleusframework.composeswiftui.devices.DeviceGateway
+import dev.nucleusframework.composeswiftui.devices.Elements
+import dev.nucleusframework.composeswiftui.devices.LocalServer
+import dev.nucleusframework.composeswiftui.devices.Mac
+import dev.nucleusframework.composeswiftui.devices.StatusPicture
+import dev.nucleusframework.composeswiftui.devices.findXcodeApp
+import kotlin.test.assertContentEquals
+import kotlin.test.assertEquals
+import kotlin.test.assertNull
+import kotlin.test.assertTrue
+import kotlin.test.Test
 import java.net.URI
 import java.net.http.HttpClient
 import java.net.http.HttpRequest
 import java.net.http.HttpResponse
 import java.net.http.WebSocket
 import java.nio.ByteBuffer
+import java.nio.file.Files
 import java.util.concurrent.CompletableFuture
 import java.util.concurrent.CompletionStage
 import java.util.concurrent.TimeUnit
+import javax.imageio.ImageIO
 
 class DeviceGatewayTest {
     private val http = HttpClient.newHttpClient()
@@ -24,8 +30,8 @@ class DeviceGatewayTest {
     @Test
     fun answersOnlyWhoHasTheToken() {
         var token = "secret"
-        DeviceGateway({ token }, { null }).use { gateway ->
-            assertTrue(gateway.start(64_600))
+        DeviceGateway({ token }, Mac(null), { null }).use { gateway ->
+            assertTrue(gateway.start(0))
             fun get(path: String, bearer: String?) = http.send(
                 HttpRequest.newBuilder(URI("${gateway.url}$path")).apply { bearer?.let { header("Authorization", "Bearer $it") } }.build(),
                 HttpResponse.BodyHandlers.ofString(),
@@ -43,10 +49,10 @@ class DeviceGatewayTest {
     @Test
     fun webSocketsCarryMessagesOfAllSizes() {
         LocalServer { request ->
-            lateinit var socket: dev.nucleusframework.composeswiftui.desktop.devices.WebSocket
+            lateinit var socket: dev.nucleusframework.composeswiftui.devices.WebSocket
             request.webSocket({ socket = it }) { socket.send(it) }
         }.use { server ->
-            assertTrue(server.start(64_620))
+            assertTrue(server.start(0))
             val received = CompletableFuture<ByteArray>()
             var next = received
             val client = http.newWebSocketBuilder().buildAsync(URI("ws://127.0.0.1:${server.port}/"), object : WebSocket.Listener {
@@ -62,7 +68,7 @@ class DeviceGatewayTest {
                 next = CompletableFuture()
                 val message = ByteArray(size) { it.toByte() }
                 client.sendBinary(ByteBuffer.wrap(message), true).get(5, TimeUnit.SECONDS)
-                assertArrayEquals(message, next.get(5, TimeUnit.SECONDS))
+                assertContentEquals(message, next.get(5, TimeUnit.SECONDS))
             }
             client.abort()
         }
@@ -94,5 +100,38 @@ class DeviceGatewayTest {
         val change = Elements.difference(screen.take(3), screen.drop(1))
         assertEquals("""{"additions":2,"removals":1,"unchanged":2}""", change["summary"].toString())
         assertTrue(""""kind":"removed","text":"[application] \"Demo\""""" in change["lines"].toString())
+    }
+
+    @Test
+    fun findsTheAppOfAProject() {
+        val root = Files.createTempDirectory("app").toFile()
+        try {
+            assertNull(findXcodeApp(root))
+            root.resolve("build/Old.xcodeproj").mkdirs()
+            root.resolve("ios/App.xcodeproj/xcshareddata/xcschemes").apply { mkdirs() }.resolve("Release.xcscheme").writeText("")
+            assertEquals("Release", findXcodeApp(root)?.scheme)
+            root.resolve("ios/App.xcworkspace").mkdirs()
+            assertEquals("App.xcworkspace" to "App", findXcodeApp(root)?.let { it.project.name to it.scheme })
+        } finally {
+            root.deleteRecursively()
+        }
+    }
+
+    @Test
+    fun keepsItsToken() {
+        val folder = Files.createTempDirectory("token").toFile()
+        try {
+            val made = token(folder.resolve("t3/token.txt"))
+            assertEquals(48, made.length)
+            assertEquals(made, token(folder.resolve("t3/token.txt")))
+        } finally {
+            folder.deleteRecursively()
+        }
+    }
+
+    @Test
+    fun drawsWhatADeviceDoes() {
+        val picture = ImageIO.read(StatusPicture.draw(402, 874, "Preparing", listOf("a".repeat(300)), "foot").inputStream())
+        assertEquals(804 to 1748, picture.width to picture.height)
     }
 }

@@ -13,10 +13,6 @@ class IosAppRunner {
 
     val isRunning: Boolean get() = process?.isAlive == true
 
-    /**
-     * With [served], the app is on a simulator of its own instead of the one of Studio's window: its files are in the folder
-     * [data], and [served] is given the port of the Mac its screen is on.
-     */
     fun start(
         projectRoot: File,
         xcodeProject: String,
@@ -25,8 +21,6 @@ class IosAppRunner {
         simulator: String,
         onLine: (String) -> Unit,
         onExit: (Int) -> Unit,
-        data: String = "",
-        served: ((Int) -> Unit)? = null,
     ) {
         stop()
         pool.execute {
@@ -62,7 +56,6 @@ class IosAppRunner {
                 onExit(-1)
                 return@execute
             }
-            val dataFolder = if (served == null) "$derivedData/simulator-data" else "${shell.home}/.compose-swiftui/devices/$data"
             val runOnXcodes = """
                 run() {
                   udid=${shellQuote(simulator)}
@@ -89,7 +82,7 @@ class IosAppRunner {
                 }
             """.trimIndent()
             val run = if (own == null) runOnXcodes else {
-                OwnSimulator.runFunction(installed!!, own.device, own.port, path, resolvedScheme, resolvedConfig, derivedData, buildLock, dataFolder)
+                OwnSimulator.runFunction(installed!!, own.device, own.port, path, resolvedScheme, resolvedConfig, derivedData, buildLock)
             }
             val script = run + "\n" + """
                 rm -f ${shellQuote("$derivedData/running")}
@@ -97,8 +90,8 @@ class IosAppRunner {
                 ( cat <&3 >/dev/null 2>&1
                   read -r udid bundle < ${shellQuote("$derivedData/running")} && xcrun simctl terminate ${'$'}udid ${'$'}bundle
                   # Leaves the app as Home does, for it to save what it has to.
-                  pkill -f ${shellQuote("[S]imulatorHost .*--data $dataFolder/")} && sleep 3
-                  ${if (served == null) "" else ": "}pkill -f ${shellQuote("xcodebuild .*-derivedDataPath $derivedData")}
+                  pkill -f ${shellQuote("[S]imulatorHost .*--data $derivedData/")} && sleep 3
+                  pkill -f ${shellQuote("xcodebuild .*-derivedDataPath $derivedData")}
                   pkill -P ${'$'}${'$'} ) </dev/null >/dev/null 2>&1 &
                 watcher=${'$'}!
                 run; code=${'$'}?
@@ -110,13 +103,13 @@ class IosAppRunner {
             runCatching {
                 proc.inputStream.bufferedReader().useLines { lines ->
                     for (line in lines) {
-                        own?.let { if (served == null) OwnSimulator.heard(line, it) else if ("simulator: listening on ${it.port}" in line) served(it.port) }
+                        own?.let { OwnSimulator.heard(line, it) }
                         onLine(workspace?.toLocalText(line) ?: line)
                     }
                 }
             }
             val code = runCatching { proc.waitFor() }.getOrDefault(-1)
-            if (served == null) own?.let(OwnSimulator::ended)
+            own?.let(OwnSimulator::ended)
             if (process === proc) process = null
             onExit(code)
         }

@@ -2,7 +2,6 @@ package dev.nucleusframework.composeswiftui.desktop
 
 import dev.nucleusframework.composeswiftui.desktop.core.PreviewRenderer
 import dev.nucleusframework.composeswiftui.desktop.core.SettingsStore
-import dev.nucleusframework.composeswiftui.desktop.devices.DeviceGateway
 import dev.nucleusframework.composeswiftui.desktop.mcp.HttpMcpServer
 import dev.nucleusframework.composeswiftui.desktop.mcp.McpDispatcher
 import java.io.File
@@ -10,8 +9,7 @@ import java.io.File
 /**
  * Headless MCP launcher (`compose-swiftui-mcp` additional launcher bundled by Nucleus).
  * Defaults to stdio JSON-RPC 2.0 so coding agents (Claude Code, Codex, Cursor, etc.) can invoke it directly;
- * pass `--http [--port <n>]` to expose the Streamable HTTP server instead, or `--devices [--port <n>]` to lend the
- * simulators of Compose SwiftUI to T3 Code ([DeviceGateway]).
+ * pass `--http [--port <n>]` to expose the Streamable HTTP server instead.
  */
 fun main(args: Array<String>) {
     runMcpCli(args)
@@ -20,7 +18,6 @@ fun main(args: Array<String>) {
 fun runMcpCli(args: Array<String>) {
     val projectArg = argValue(args, "--project")?.let(::File)
     val portArg = argValue(args, "--port")?.toIntOrNull()
-    if ("--devices" in args) return serveDevices(projectArg, portArg)
     val useHttp = "--http" in args || "--mcp-http" in args
     val dispatcher = McpDispatcher(
         renderer = PreviewRenderer(),
@@ -43,18 +40,6 @@ fun runMcpCli(args: Array<String>) {
     } else {
         dispatcher.runStdio()
     }
-}
-
-private fun serveDevices(project: File?, port: Int?) {
-    val settings = SettingsStore.current.let { if (it.devicesToken.isEmpty()) SettingsStore.update { s -> s.copy(devicesEnabled = true) } else it }
-    val gateway = DeviceGateway({ settings.devicesToken }, { project })
-    if (!gateway.start(port ?: settings.devicesPort)) {
-        System.err.println("No free port for the devices.")
-        kotlin.system.exitProcess(1)
-    }
-    System.err.println("Devices served at ${gateway.url}. The token is in ${SettingsStore.file} (devicesToken).")
-    Runtime.getRuntime().addShutdownHook(Thread { gateway.close() })
-    Thread.currentThread().join()
 }
 
 private fun argValue(args: Array<String>, flag: String): String? {
