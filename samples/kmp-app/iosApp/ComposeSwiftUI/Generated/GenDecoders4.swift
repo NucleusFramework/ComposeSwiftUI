@@ -489,6 +489,7 @@ import UniformTypeIdentifiers
     default: return HandwrittenValues.decode(e) as? DefaultTabViewStyle
     }
 }
+#if canImport(SwiftUI, _version: 8.0.85)
 @available(iOS 27.1, macOS 27.1, tvOS 27.1, watchOS 27.1, *)
 @MainActor func d_DeviceHinge_Status(_ e: SExpr?) -> DeviceHinge.Status? {
     guard let e else { return nil }
@@ -503,6 +504,7 @@ import UniformTypeIdentifiers
     default: return HandwrittenValues.decode(e) as? DeviceHinge.Status
     }
 }
+#endif
 #if os(iOS) || os(macOS) || os(tvOS)
 @MainActor func d_DoubleColumnNavigationViewStyle(_ e: SExpr?) -> DoubleColumnNavigationViewStyle? {
     guard let e else { return nil }
@@ -759,6 +761,7 @@ import UniformTypeIdentifiers
     switch e.id {
     case 1742:
         return .foreground
+    #if canImport(SwiftUI, _version: 8.0)
     case 1743:
         if #available(iOS 18.0, macOS 15.0, tvOS 18.0, watchOS 11.0, *) {
             guard let p0 = d_AnyGradient(a.expr(0)) else { return nil }
@@ -768,12 +771,14 @@ import UniformTypeIdentifiers
             return .conicGradient(p0, center: p1, angle: p2, options: p3)
         }
         return nil
+    #endif
     case 1744:
         guard let p0 = d_Gradient(a.expr(0)) else { return nil }
         guard let p1 = d_CGPoint(a.expr(1)) else { return nil }
         guard let p2 = d_Angle(a.expr(2)) else { return nil }
         let p3: GraphicsContext.GradientOptions = a.isNil(3) ? GraphicsContext.GradientOptions() : (d_GraphicsContext_GradientOptions(a.expr(3)) ?? GraphicsContext.GradientOptions())
         return .conicGradient(p0, center: p1, angle: p2, options: p3)
+    #if canImport(SwiftUI, _version: 8.0)
     case 1745:
         if #available(iOS 18.0, macOS 15.0, tvOS 18.0, watchOS 11.0, *) {
             guard let p0 = d_AnyGradient(a.expr(0)) else { return nil }
@@ -783,12 +788,14 @@ import UniformTypeIdentifiers
             return .linearGradient(p0, startPoint: p1, endPoint: p2, options: p3)
         }
         return nil
+    #endif
     case 1746:
         guard let p0 = d_Gradient(a.expr(0)) else { return nil }
         guard let p1 = d_CGPoint(a.expr(1)) else { return nil }
         guard let p2 = d_CGPoint(a.expr(2)) else { return nil }
         let p3: GraphicsContext.GradientOptions = a.isNil(3) ? GraphicsContext.GradientOptions() : (d_GraphicsContext_GradientOptions(a.expr(3)) ?? GraphicsContext.GradientOptions())
         return .linearGradient(p0, startPoint: p1, endPoint: p2, options: p3)
+    #if canImport(SwiftUI, _version: 8.0)
     case 1747:
         if #available(iOS 18.2, macOS 15.2, tvOS 18.2, watchOS 11.2, *) {
             guard let p0 = d_AnyGradient(a.expr(0)) else { return nil }
@@ -798,6 +805,8 @@ import UniformTypeIdentifiers
             return .radialGradient(p0, startCenter: p1, startRadius: a.cgFloat(2), endCenter: p3, endRadius: a.cgFloat(4), options: p5)
         }
         return nil
+    #endif
+    #if canImport(SwiftUI, _version: 8.0)
     case 1748:
         if #available(iOS 18.2, macOS 15.2, tvOS 18.2, watchOS 11.2, *) {
             guard let p0 = d_Gradient(a.expr(0)) else { return nil }
@@ -807,6 +816,8 @@ import UniformTypeIdentifiers
             return .radialGradient(p0, startCenter: p1, startRadius: a.cgFloat(2), endCenter: p3, endRadius: a.cgFloat(4), options: p5)
         }
         return nil
+    #endif
+    #if canImport(SwiftUI, _version: 8.0)
     case 1749:
         if #available(iOS 18.0, macOS 15.0, tvOS 18.0, watchOS 11.0, *) {
             guard let p0 = d_AnyGradient(a.expr(0)) else { return nil }
@@ -815,6 +826,7 @@ import UniformTypeIdentifiers
             return .radialGradient(p0, center: p1, startRadius: a.cgFloat(2), endRadius: a.cgFloat(3), options: p4)
         }
         return nil
+    #endif
     case 1750:
         guard let p0 = d_Gradient(a.expr(0)) else { return nil }
         guard let p1 = d_CGPoint(a.expr(1)) else { return nil }
@@ -1074,6 +1086,7 @@ import UniformTypeIdentifiers
     default: return HandwrittenValues.decode(e) as? NavigationSplitViewVisibility
     }
 }
+#if canImport(SwiftUI, _version: 8.0.85)
 @available(iOS 27.1, macOS 27.1, tvOS 27.1, watchOS 27.1, *)
 @MainActor func d_OverlayArrangementViewStyle(_ e: SExpr?) -> OverlayArrangementViewStyle? {
     guard let e else { return nil }
@@ -1090,6 +1103,7 @@ import UniformTypeIdentifiers
     default: return HandwrittenValues.decode(e) as? OverlayArrangementViewStyle
     }
 }
+#endif
 @MainActor func d_PagingScrollTargetBehavior(_ e: SExpr?) -> PagingScrollTargetBehavior? {
     guard let e else { return nil }
     let a = Args(expr: e)
@@ -1181,6 +1195,7 @@ import UniformTypeIdentifiers
     }
 }
 #endif
+#if canImport(SwiftUI, _version: 8.0.85)
 @available(iOS 27.1, macOS 27.1, tvOS 27.1, watchOS 27.1, *)
 @MainActor func d_ReservedRegion_QueryOptions(_ e: SExpr?) -> ReservedRegion.QueryOptions? {
     guard let e else { return nil }
@@ -1193,6 +1208,7 @@ import UniformTypeIdentifiers
     default: return HandwrittenValues.decode(e) as? ReservedRegion.QueryOptions
     }
 }
+#endif
 @available(iOS 26.0, macOS 26.0, tvOS 26.0, watchOS 26.0, *)
 @MainActor func d_RoundedRectangularShapeCorners(_ e: SExpr?) -> RoundedRectangularShapeCorners? {
     guard let e else { return nil }

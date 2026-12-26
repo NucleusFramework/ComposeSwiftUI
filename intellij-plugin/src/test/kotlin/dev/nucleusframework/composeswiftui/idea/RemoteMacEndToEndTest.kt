@@ -9,6 +9,7 @@ import dev.nucleusframework.composeswiftui.idea.remote.MacHosts
 import dev.nucleusframework.composeswiftui.idea.remote.SimulatorStream
 import dev.nucleusframework.composeswiftui.idea.remote.Simulators
 import dev.nucleusframework.composeswiftui.idea.remote.quote
+import dev.nucleusframework.composeswiftui.simulator.OwnSimulator
 import java.awt.event.MouseEvent
 import java.io.DataInputStream
 import java.io.File
@@ -268,6 +269,97 @@ class RemoteSimulatorPanelTest : BasePlatformTestCase() {
             PlatformTestUtil.dispatchAllEventsInIdeEventQueue()
             Thread.sleep(50)
         }
+    }
+}
+
+/** The simulator of Compose SwiftUI against a remote Mac: the app chosen for it is built, shown, clicked, moved to another device and stopped. */
+class RemoteOwnSimulatorTest : BasePlatformTestCase() {
+    private val destination: String? = System.getProperty("csui.e2e.remote")
+    private val moduleDir: String? = System.getProperty("csui.e2e.remote.module")
+
+    fun testTheAppRunsInTheToolWindow() {
+        if (destination == null) return
+        val dir = moduleDir ?: return
+        PreviewSettings.options.remoteMac = destination
+        PreviewSettings.options.remoteMacOnMac = true
+        val listed = Simulators(MacHosts.shell()!!).list()
+        assertTrue("Xcode's simulators are still there: $listed", listed.any { !it.own })
+        val device = listed.first { it.own && it.name.startsWith("iPhone") && it.name != "iPhone Duo" }
+        val configuration = IosRunConfiguration(project, IosRunConfigurationType().configurationFactories[0], "iOS").apply {
+            options.xcodeProject = System.getProperty("csui.e2e.remote.xcode") ?: File(File(dir).parent, "iosApp/iosApp.xcodeproj").path
+            options.scheme = System.getProperty("csui.e2e.remote.scheme") ?: "iosApp"
+        }
+        val executor = com.intellij.execution.executors.DefaultRunExecutor.getRunExecutorInstance()
+        val environment = com.intellij.execution.runners.ExecutionEnvironmentBuilder.create(project, executor, configuration)
+            .target(IosSimulatorTarget(device)).build()
+        val handler = (configuration.getState(executor, environment) as IosRunState)
+            .execute(executor, com.intellij.execution.runners.ProgramRunner.getRunner(executor.id, configuration)!!).processHandler
+        val output = StringBuffer()
+        handler.addProcessListener(object : com.intellij.execution.process.ProcessListener {
+            override fun onTextAvailable(event: com.intellij.execution.process.ProcessEvent, outputType: com.intellij.openapi.util.Key<*>) {
+                output.append(event.text)
+            }
+        })
+        val panel = SimulatorPanel()
+        try {
+            handler.startNotify()
+            waitFor(20 * 60_000) { OwnSimulator.running != null || handler.isProcessTerminated }
+            assertEquals("the app runs:\n${output.takeLast(4000)}", device.name, OwnSimulator.running?.device)
+            // It shows by itself.
+            val screen = panel.screenComponent
+            screen.setSize(520, 1000)
+            val shot = { name: String -> snapshot(screen, File(System.getProperty("csui.e2e.dump") ?: System.getProperty("java.io.tmpdir"), "own-$name.png")) }
+            // The panel may have been showing a booted simulator of Xcode until then.
+            waitFor(30_000) { panel.hasFrame && panel.statusText == device.name }
+            assertTrue("the screen is shown: ${panel.statusText}", panel.hasFrame)
+            assertEquals(device.name, panel.statusText)
+            settle(3000)
+            val before = shot("shown")
+            for (id in listOf(MouseEvent.MOUSE_PRESSED, MouseEvent.MOUSE_RELEASED)) {
+                // The first row of the sample's list.
+                screen.dispatchEvent(MouseEvent(screen, id, System.currentTimeMillis(), 0, 200, 262, 1, false, MouseEvent.BUTTON1))
+                settle(60)
+            }
+            settle(1500)
+            val clicked = shot("clicked")
+            assertFalse("a click is a tap", before.contentEquals(clicked))
+            panel.press("home")
+            settle(1500)
+            val away = shot("home")
+            assertFalse("Home leaves the app", clicked.contentEquals(away))
+
+            val pad = listed.first { it.own && it.name.startsWith("iPad") }
+            panel.select(panel.listed.first { it.udid == pad.udid })
+            panel.connect()
+            waitFor(30_000) { OwnSimulator.running?.device == pad.name }
+            assertEquals("the app moves to the device chosen", pad.name, OwnSimulator.running?.device)
+            settle(4000)
+            assertFalse("and is shown there", away.contentEquals(shot("pad")))
+        } finally {
+            handler.destroyProcess()
+            waitFor(20_000) { handler.isProcessTerminated }
+            Disposer.dispose(panel)
+        }
+        assertNull("Stop ends the app", OwnSimulator.running)
+        Thread.sleep(5000)
+        assertEquals("nothing of it is left on the Mac", "0", MacHosts.shell()!!.run("pgrep -f '[S]imulatorHost .*--serve' | wc -l").output.trim().lines().last().trim())
+    }
+
+    private fun settle(milliseconds: Long) = waitFor(milliseconds) { false }
+
+    private fun waitFor(milliseconds: Long, condition: () -> Boolean) {
+        val deadline = System.currentTimeMillis() + milliseconds
+        while (!condition() && System.currentTimeMillis() < deadline) {
+            PlatformTestUtil.dispatchAllEventsInIdeEventQueue()
+            Thread.sleep(20)
+        }
+    }
+
+    private fun snapshot(component: javax.swing.JComponent, file: File): IntArray {
+        val image = java.awt.image.BufferedImage(component.width, component.height, java.awt.image.BufferedImage.TYPE_INT_RGB)
+        component.paint(image.graphics)
+        javax.imageio.ImageIO.write(image, "png", file)
+        return image.getRGB(0, 0, image.width, image.height, null, 0, image.width)
     }
 }
 

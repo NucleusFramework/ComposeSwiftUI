@@ -29,6 +29,8 @@ import dev.nucleusframework.composeswiftui.idea.remote.MacShell
 import dev.nucleusframework.composeswiftui.idea.remote.Simulator
 import dev.nucleusframework.composeswiftui.idea.remote.SimulatorStream
 import dev.nucleusframework.composeswiftui.idea.remote.Simulators
+import dev.nucleusframework.composeswiftui.simulator.LatestFrame
+import dev.nucleusframework.composeswiftui.simulator.OwnSimulator
 import java.awt.BorderLayout
 import java.awt.Graphics
 import java.awt.Graphics2D
@@ -62,7 +64,7 @@ class SimulatorToolWindowFactory : ToolWindowFactory, DumbAware {
 }
 
 /**
- * Picks a simulator, boots it, and shows its screen: the mouse touches, drags and scrolls, the keyboard types. The
+ * Picks a simulator, one of Xcode's, booted when needed, or a device of [OwnSimulator], and shows its screen: the mouse touches, drags and scrolls, the keyboard types. The
  * device's controls sit next to the screen: Home, the app switcher, lock, volume, rotation, a screenshot, a shake,
  * light or dark appearance.
  * Like Android Studio's *Running Devices*.
@@ -78,6 +80,7 @@ class SimulatorPanel : JPanel(BorderLayout()), Disposable {
     /** For tests: the screen component, the status text, the simulators listed. */
     internal val screenComponent: JComponent get() = screen
     internal val statusText: String get() = status.text
+    internal val hasFrame: Boolean get() = screen.frame != null
     internal val listed: List<Simulator> get() = (0 until devices.itemCount).map { devices.getItemAt(it) }
     internal fun select(device: Simulator) {
         devices.selectedItem = device
@@ -88,10 +91,15 @@ class SimulatorPanel : JPanel(BorderLayout()), Disposable {
     @Volatile private var socket: Socket? = null
     @Volatile private var output: OutputStream? = null
     @Volatile private var busy = false
+    /** Counts the connections asked for: one still on its way gives up when another is asked for. */
+    @Volatile private var turn = 0
     @Volatile private var dark = false
     @Volatile private var device: Simulator? = null
     /** Screen ID of the shown screen, from the stream: the one to capture on a device with several. */
     @Volatile private var display: Int? = null
+    /** What the shown device of [OwnSimulator] says of itself. */
+    @Volatile private var info: JsonObject? = null
+    private val appListener: () -> Unit = { SwingUtilities.invokeLater { refresh(connectToBooted = true, own = true) } }
 
     init {
         val actions = DefaultActionGroup(
@@ -99,7 +107,7 @@ class SimulatorPanel : JPanel(BorderLayout()), Disposable {
             action("Show the Simulator (boots it when needed)", AllIcons.Actions.Execute, { !busy && devices.selectedItem != null }) { connect() },
             action("Stop Showing", AllIcons.Actions.Suspend, { stream != null }) { disconnect("Stopped") },
             Separator.getInstance(),
-            action("Shut Down the Simulator", AllIcons.Actions.Exit, { !busy && (devices.selectedItem as? Simulator)?.booted == true }) { shutdown() },
+            action("Shut Down the Simulator", AllIcons.Actions.Exit, { !busy && (devices.selectedItem as? Simulator)?.let { if (it.own) stream != null else it.booted } == true }) { shutdown() },
         )
         val toolbar = ActionManager.getInstance().createActionToolbar("ComposeSwiftUISimulator", actions, true)
         toolbar.targetComponent = this
@@ -111,31 +119,32 @@ class SimulatorPanel : JPanel(BorderLayout()), Disposable {
         }
         // The device's own controls, beside its screen.
         val live = { socket != null }
+        val xcodes = { socket != null && device?.own == false }
+        val own = { socket != null && device?.own == true }
         val controls = DefaultActionGroup(
             action("Home", AllIcons.Nodes.HomeFolder, live) { button("home") },
-            action("App Switcher", AllIcons.Actions.ListFiles, live) { button("appSwitcher") },
+            action("App Switcher", AllIcons.Actions.ListFiles, xcodes) { button("appSwitcher") },
             Separator.getInstance(),
-            action("Lock", AllIcons.Nodes.Padlock, live) { onDevice("Lock") { simulators, udid -> simulators.press(udid, Simulators.Button.LOCK) } },
-            action("Volume Up", AllIcons.General.Add, live) { onDevice("Volume up") { simulators, udid -> simulators.press(udid, Simulators.Button.VOLUME_UP) } },
-            action("Volume Down", AllIcons.General.Remove, live) { onDevice("Volume down") { simulators, udid -> simulators.press(udid, Simulators.Button.VOLUME_DOWN) } },
+            action("Lock", AllIcons.Nodes.Padlock, live) { onDevice("Lock", "lock") { simulators, udid -> simulators.press(udid, Simulators.Button.LOCK) } },
+            action("Volume Up", AllIcons.General.Add, xcodes) { onDevice("Volume up") { simulators, udid -> simulators.press(udid, Simulators.Button.VOLUME_UP) } },
+            action("Volume Down", AllIcons.General.Remove, xcodes) { onDevice("Volume down") { simulators, udid -> simulators.press(udid, Simulators.Button.VOLUME_DOWN) } },
             Separator.getInstance(),
-            action("Rotate Left", AllIcons.Actions.Undo, live) { onDevice("Rotated left") { simulators, udid -> simulators.rotate(udid, left = true) } },
-            action("Rotate Right", AllIcons.Actions.Redo, live) { onDevice("Rotated right") { simulators, udid -> simulators.rotate(udid, left = false) } },
+            action("Rotate Left", AllIcons.Actions.Undo, live) { onDevice("Rotated left", "rotate left") { simulators, udid -> simulators.rotate(udid, left = true) } },
+            action("Rotate Right", AllIcons.Actions.Redo, live) { onDevice("Rotated right", "rotate right") { simulators, udid -> simulators.rotate(udid, left = false) } },
             Separator.getInstance(),
             action("Screenshot (copied, and saved where you choose)", AllIcons.Actions.Download, live) { screenshot() },
-            action("Shake", AllIcons.Actions.ShortcutFilter, live) { onDevice("Shaking…") { simulators, udid -> simulators.shake(udid) } },
-            object : DumbAwareToggleAction("Dark Appearance", null, AllIcons.Actions.ToggleVisibility) {
-                override fun isSelected(e: AnActionEvent) = dark
-                override fun setSelected(e: AnActionEvent, state: Boolean) {
-                    dark = state
-                    onDevice(if (state) "Dark appearance" else "Light appearance") { simulators, udid -> simulators.setDark(udid, state) }
+            action("Shake", AllIcons.Actions.ShortcutFilter, live) { onDevice("Shaking…", "shake") { simulators, udid -> simulators.shake(udid) } },
+            toggle("Dark Appearance", AllIcons.Actions.ToggleVisibility, live, { dark }) { state ->
+                dark = state
+                onDevice(if (state) "Dark appearance" else "Light appearance", if (state) "style dark" else "style light") { simulators, udid ->
+                    simulators.setDark(udid, state)
                 }
-                override fun update(e: AnActionEvent) {
-                    super.update(e)
-                    e.presentation.isEnabled = live()
-                }
-                override fun getActionUpdateThread() = ActionUpdateThread.EDT
             },
+            Separator.getInstance(),
+            action("Fold or Unfold", AllIcons.Actions.SplitVertically, { own() && info?.get("folds")?.asBoolean == true }) { command("fold") },
+            action("Larger Text", AllIcons.General.ExpandComponent, own) { resizeText(1) },
+            action("Smaller Text", AllIcons.General.CollapseComponent, own) { resizeText(-1) },
+            toggle("Slow Animations", AllIcons.Vcs.History, own, { info?.get("slow")?.asBoolean == true }) { command(if (it) "slow on" else "slow off") },
         )
         val side = ActionManager.getInstance().createActionToolbar("ComposeSwiftUISimulatorControls", controls, false)
         side.targetComponent = this
@@ -145,6 +154,7 @@ class SimulatorPanel : JPanel(BorderLayout()), Disposable {
         add(screen, BorderLayout.CENTER)
         // Like Running Devices: a simulator already running shows at once.
         refresh(connectToBooted = true)
+        OwnSimulator.listeners += appListener
     }
 
     private fun shell(): MacShell? = MacHosts.shell().also { if (it == null) setStatus(MacHosts.NO_MAC) }
@@ -164,33 +174,43 @@ class SimulatorPanel : JPanel(BorderLayout()), Disposable {
         }
     }
 
-    private fun refresh(select: String? = null, connectToBooted: Boolean = false) = background("Listing the simulators…") { shell ->
+    /** Lists the devices again. [own]: an app of this IDE started or ended on [OwnSimulator], and is shown when it is there. */
+    private fun refresh(select: String? = null, connectToBooted: Boolean = false, own: Boolean = false) = background("Listing the simulators…") { shell ->
         val list = Simulators(shell).list()
         SwingUtilities.invokeLater {
             val current = select ?: (devices.selectedItem as? Simulator)?.udid
             devices.model = DefaultComboBoxModel(list.toTypedArray())
-            (list.firstOrNull { it.udid == current } ?: list.firstOrNull())?.let { devices.selectedItem = it }
+            val started = list.firstOrNull { own && it.own && it.booted }
+            (started ?: list.firstOrNull { it.udid == current } ?: list.firstOrNull())?.let { devices.selectedItem = it }
             if (stream == null) status.text = if (list.isEmpty()) "No iOS simulator" else ""
             // The list is sorted booted first.
-            if (connectToBooted && stream == null && list.firstOrNull()?.booted == true) connect()
+            if (started != null || connectToBooted && !own && stream == null && list.firstOrNull()?.let { it.booted && it.name != Simulators.PREVIEWS_SIMULATOR } == true) connect()
         }
     }
 
     internal fun connect() {
         val device = devices.selectedItem as? Simulator ?: return
         disconnect(null)
+        val mine = ++turn
         background("Starting ${device.name}…") { shell ->
+            if (device.own) return@background connectToOwn(shell, device)
             if (!device.booted) {
                 val boot = Simulators(shell).boot(device.udid)
                 if (!boot.success) return@background setStatus("Couldn't boot ${device.name}: ${boot.output.trim().lines().lastOrNull()}")
                 refresh(device.udid)
             }
             setStatus("Connecting to ${device.name}…")
+            if (turn != mine) return@background
             val stream = SimulatorStream.start(shell, device.udid)
+            if (turn != mine) return@background stream.close()
             this.stream = stream
             val socket = (0 until 100).firstNotNullOfOrNull {
                 if (!stream.isAlive) return@firstNotNullOfOrNull null
                 runCatching { Socket("127.0.0.1", stream.port) }.getOrElse { Thread.sleep(100); null }
+            }
+            if (turn != mine) {
+                socket?.close()
+                return@background stream.close()
             }
             if (socket == null) {
                 stream.close()
@@ -208,29 +228,85 @@ class SimulatorPanel : JPanel(BorderLayout()), Disposable {
         }
     }
 
-    private fun read(socket: Socket, input: DataInputStream) {
-        try {
-            while (true) {
-                val type = input.readUnsignedByte()
-                val payload = ByteArray(input.readInt()).also(input::readFully)
-                when (type) {
-                    1 -> ImageIO.read(ByteArrayInputStream(payload))?.let { frame -> SwingUtilities.invokeLater { screen.frame = frame } }
-                    2 -> {
-                        val json = JsonParser.parseString(String(payload)).asJsonObject
-                        if (json.get("t")?.asString == "info") SwingUtilities.invokeLater {
-                            display = json.get("screen")?.asInt
-                            screen.pointsWidth = json.get("width").asDouble
-                            screen.pointsHeight = json.get("height").asDouble
-                            // A foldable (iPhone Duo) takes touches through CoreDevice, which the stream can't reach yet.
-                            if (json.get("touches")?.asBoolean == false) {
-                                status.text = "${device?.name.orEmpty()}: view only (touches aren't supported on this device yet)"
+    /**
+     * Shows the app that runs on [OwnSimulator], moved to [device] when it is on another one. The app starts again then,
+     * and its screen comes back over a new connection.
+     */
+    private fun connectToOwn(shell: MacShell, device: Simulator) {
+        val app = OwnSimulator.running ?: return setStatus("Run the app (▶) with ${device.name} (${device.runtime}) as its device")
+        val stream = SimulatorStream.attach(shell, app)
+        this.stream = stream
+        this.device = device
+        ApplicationManager.getApplication().executeOnPooledThread {
+            var move = app.device != device.name
+            // How long there has been no connection: a still screen sends nothing.
+            var lastFrame = System.currentTimeMillis()
+            while (this.stream === stream && OwnSimulator.running === app && System.currentTimeMillis() - lastFrame < 20_000) {
+                var connected = false
+                runCatching {
+                    Socket("127.0.0.1", app.port).use { socket ->
+                        socket.tcpNoDelay = true
+                        val input = DataInputStream(socket.getInputStream().buffered())
+                        output = socket.getOutputStream()
+                        while (true) {
+                            receive(input)
+                            connected = true
+                            if (this.socket !== socket) {
+                                this.socket = socket
+                                setStatus(device.name)
                             }
+                            if (move) command("device ${device.name}")
+                            else info?.get("device")?.asString?.let { app.device = it }
+                            move = false
                         }
                     }
                 }
+                if (connected) lastFrame = System.currentTimeMillis()
+                Thread.sleep(100)
             }
+            if (this.stream === stream) disconnect(if (OwnSimulator.running === app) "Disconnected" else "The app ended")
+        }
+        setStatus("Connecting to ${device.name}…")
+        SwingUtilities.invokeLater { screen.requestFocusInWindow() }
+    }
+
+    private fun read(socket: Socket, input: DataInputStream) {
+        try {
+            while (true) receive(input)
         } catch (_: Exception) {
             if (this.socket === socket) disconnect("Disconnected")
+        }
+    }
+
+    private val frames = LatestFrame("simulator-frames", { ImageIO.read(ByteArrayInputStream(it)) }) { frame ->
+        SwingUtilities.invokeLater { if (stream != null) screen.frame = frame }
+    }
+
+    /** One message of the screen shown. */
+    private fun receive(input: DataInputStream) {
+        val type = input.readUnsignedByte()
+        val payload = ByteArray(input.readInt()).also(input::readFully)
+        when (type) {
+            1 -> frames.offer(payload)
+            2 -> {
+                val json = JsonParser.parseString(String(payload)).asJsonObject
+                if (json.get("t")?.asString != "info") return
+                if (device?.own == true) {
+                    info = json
+                    dark = json.get("dark").asBoolean
+                }
+                SwingUtilities.invokeLater {
+                    display = json.get("screen")?.asInt
+                    screen.pointsWidth = json.get("width").asDouble
+                    screen.pointsHeight = json.get("height").asDouble
+                    screen.corner = json.get("corner")?.asDouble
+                    // A foldable (iPhone Duo) takes touches through CoreDevice, which the stream can't reach yet.
+                    if (json.get("touches")?.asBoolean == false) {
+                        status.text = "${device?.name.orEmpty()}: view only (touches aren't supported on this device yet)"
+                    }
+                }
+            }
+            3 -> SwingUtilities.invokeLater { keepScreenshot(payload) }
         }
     }
 
@@ -240,6 +316,7 @@ class SimulatorPanel : JPanel(BorderLayout()), Disposable {
         this.socket = null
         this.stream = null
         output = null
+        info = null
         ApplicationManager.getApplication().executeOnPooledThread {
             runCatching { socket?.close() }
             stream?.close()
@@ -253,14 +330,19 @@ class SimulatorPanel : JPanel(BorderLayout()), Disposable {
     private fun shutdown() {
         val device = devices.selectedItem as? Simulator ?: return
         disconnect(null)
+        if (device.own) return OwnSimulator.running?.stop?.invoke() ?: Unit
         background("Shutting down ${device.name}…") { shell ->
             Simulators(shell).shutdown(device.udid)
             refresh(device.udid)
         }
     }
 
-    /** Runs [work] on the shown simulator, off the UI thread. */
-    private fun onDevice(label: String, work: (Simulators, String) -> Unit) {
+    /** Runs [work] on the shown simulator, off the UI thread, or gives it the command [own] when it is one of [OwnSimulator]. */
+    private fun onDevice(label: String, own: String? = null, work: (Simulators, String) -> Unit) {
+        if (device?.own == true) {
+            own?.let(::command)
+            return
+        }
         val shell = shell() ?: return
         val udid = device?.udid ?: return
         ApplicationManager.getApplication().executeOnPooledThread {
@@ -274,20 +356,38 @@ class SimulatorPanel : JPanel(BorderLayout()), Disposable {
     private fun screenshot() {
         val shell = shell() ?: return
         val device = device ?: return
+        if (device.own) return send(JsonObject().apply { addProperty("t", "screenshot") })
         ApplicationManager.getApplication().executeOnPooledThread {
             val png = runCatching { Simulators(shell).screenshot(device.udid, display) }.getOrElse { return@executeOnPooledThread setStatus(it.message ?: "") }
-            val image = ImageIO.read(ByteArrayInputStream(png)) ?: return@executeOnPooledThread setStatus("The screenshot is empty")
-            SwingUtilities.invokeLater {
-                PreviewImages.copyImage(image)
-                status.text = "Screenshot copied"
-                val name = "${device.name} ${java.time.LocalDateTime.now().withNano(0)}.png".replace(':', '-')
-                val target = FileChooserFactory.getInstance()
-                    .createSaveFileDialog(FileSaverDescriptor("Save Screenshot", "", "png"), this)
-                    .save(name) ?: return@invokeLater
-                target.file.writeBytes(png)
-                status.text = "Saved ${target.file.name}"
-            }
+            SwingUtilities.invokeLater { keepScreenshot(png) }
         }
+    }
+
+    private fun keepScreenshot(png: ByteArray) {
+        val image = ImageIO.read(ByteArrayInputStream(png))
+        if (image == null) {
+            status.text = "The screenshot is empty"
+            return
+        }
+        PreviewImages.copyImage(image)
+        status.text = "Screenshot copied"
+        val name = "${device?.name.orEmpty()} ${java.time.LocalDateTime.now().withNano(0)}.png".replace(':', '-')
+        val target = FileChooserFactory.getInstance()
+            .createSaveFileDialog(FileSaverDescriptor("Save Screenshot", "", "png"), this)
+            .save(name) ?: return
+        target.file.writeBytes(png)
+        status.text = "Saved ${target.file.name}"
+    }
+
+    /** A command of [OwnSimulator]'s device. */
+    private fun command(text: String) = send(JsonObject().apply {
+        addProperty("t", "command")
+        addProperty("s", text)
+    })
+
+    private fun resizeText(by: Int) {
+        val now = OwnSimulator.TEXT_SIZES.indexOf(info?.get("textSize")?.asString)
+        OwnSimulator.TEXT_SIZES.getOrNull(now + by)?.let { command("textsize $it") }
     }
 
     private fun button(name: String) = send(JsonObject().apply {
@@ -304,7 +404,22 @@ class SimulatorPanel : JPanel(BorderLayout()), Disposable {
 
     private fun setStatus(text: String) = SwingUtilities.invokeLater { status.text = text }
 
-    override fun dispose() = disconnect(null)
+    override fun dispose() {
+        frames.close()
+        OwnSimulator.listeners -= appListener
+        disconnect(null)
+    }
+
+    private fun toggle(text: String, icon: javax.swing.Icon, enabled: () -> Boolean, isOn: () -> Boolean, set: (Boolean) -> Unit) =
+        object : DumbAwareToggleAction(text, null, icon) {
+            override fun isSelected(e: AnActionEvent) = isOn()
+            override fun setSelected(e: AnActionEvent, state: Boolean) = set(state)
+            override fun update(e: AnActionEvent) {
+                super.update(e)
+                e.presentation.isEnabled = enabled()
+            }
+            override fun getActionUpdateThread() = ActionUpdateThread.EDT
+        }
 
     private fun action(text: String, icon: javax.swing.Icon, enabled: () -> Boolean = { true }, run: () -> Unit) =
         object : DumbAwareAction(text, null, icon) {
@@ -324,6 +439,8 @@ class SimulatorPanel : JPanel(BorderLayout()), Disposable {
             }
         var pointsWidth = 0.0
         var pointsHeight = 0.0
+        /** The radius of the screen's corners, when the device tells it. */
+        var corner: Double? = null
 
         /** Wheel deltas gathered between two scroll gestures sent to the simulator. */
         private var wheelX = 0.0
@@ -447,7 +564,7 @@ class SimulatorPanel : JPanel(BorderLayout()), Disposable {
             val w = pointsWidth * scale
             val h = pointsHeight * scale
             // Rounded like the device's display.
-            val radius = 55 * scale
+            val radius = (corner?.times(2) ?: 55.0) * scale
             g2.clip(RoundRectangle2D.Double(x0, y0, w, h, radius, radius))
             g2.drawImage(frame, x0.toInt(), y0.toInt(), w.toInt(), h.toInt(), null)
             g2.dispose()

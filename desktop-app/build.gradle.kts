@@ -43,6 +43,10 @@ tasks.named<ProcessResources>("processResources") {
     from("../intellij-plugin/src/main/resources") {
         include("dev/nucleusframework/composeswiftui/remote/**")
     }
+    // The simulator of Compose SwiftUI, built on the Mac from its sources.
+    from("../gradle-plugin/src/main/resources") {
+        include("dev/nucleusframework/composeswiftui/simulator/**")
+    }
 }
 
 dependencies {

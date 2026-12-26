@@ -134,9 +134,10 @@ kotlin {
 
 ### "Compose SwiftUI previews need the `iosSimulatorArm64()` target with a framework binary"
 
-IDE previews render on the iOS simulator, with the debug framework of `iosSimulatorArm64` (or `iosX64` on Intel
-Macs). Add that target with a `binaries.framework { }`, even if you only ship macOS. Rendering also needs Xcode and at
-least one iPhone simulator installed; pick one with `composeSwiftUI { previewDevice = "iPhone 17 Pro" }`.
+IDE previews render with the SwiftUI of iOS, with the debug framework of `iosSimulatorArm64`.
+Add that target with a `binaries.framework { }`, or a `macosArm64()` one for the previews of a macOS app. Rendering also needs
+Xcode with an iOS simulator runtime, and a Mac with Apple silicon for iOS; pick the device with
+`composeSwiftUI { previewDevice = "iPhone 17 Pro" }`.
 
 More in [Previews](previews.md).
 

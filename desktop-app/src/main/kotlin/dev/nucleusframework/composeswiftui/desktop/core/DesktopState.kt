@@ -11,6 +11,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.launch
+import dev.nucleusframework.composeswiftui.simulator.OwnSimulator
 import java.io.File
 import java.util.concurrent.Executors
 
@@ -300,7 +301,10 @@ class DesktopState : AutoCloseable {
             scheme = scheme,
             configuration = configuration,
             simulator = simulator,
-            onLine = { appendBuildLog(it) },
+            onLine = {
+                appendBuildLog(it)
+                if (OwnSimulator.isOwn(simulator) && "simulator: listening on" in it) onUi { activeTab = StudioTab.SIMULATOR }
+            },
             onExit = { code ->
                 isRunningIosApp = false
                 appendBuildLog("Process exited with code $code")

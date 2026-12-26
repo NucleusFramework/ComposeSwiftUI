@@ -26,6 +26,7 @@ import java.security.MessageDigest
 import java.util.concurrent.Callable
 import java.util.concurrent.Executors
 import java.util.concurrent.TimeUnit
+import java.util.concurrent.atomic.AtomicBoolean
 
 /** The Swift renderer sources embedded in the plugin jar by the `embedSwiftRenderer` build task. */
 internal object RendererResources {
@@ -46,16 +47,16 @@ internal object RendererResources {
 }
 
 /**
- * Renders the `@Preview`s to `<outputDirectory>/<key>.png`, with real SwiftUI on the iOS simulator or on the Mac:
- * builds a small host app from the renderer and the debug framework of the simulator (or of the Mac), runs it on the
- * simulator of each preview (a simulator of its own by default) or on this Mac (`device = "mac"`, and the default of
- * a module without an iOS simulator target), and lets it snapshot the previews. Writes
+ * Renders the `@Preview`s to `<outputDirectory>/<key>.png`, with real SwiftUI, iOS's or the Mac's: builds a small host
+ * app from the renderer and the debug framework of the simulator (or of the Mac), runs it as a process of this Mac, in a
+ * [MacSimulator] of the device of each preview (no simulator is booted) or as a Mac app (`device = "mac"`, and the default
+ * of a module without an iOS simulator target), and lets it snapshot the previews. Writes
  * `<outputDirectory>/results.json`, read by the Compose SwiftUI IntelliJ plugin to show the previews next to the code.
  *
  * Only what changed is redone: the host's Swift code is compiled once per renderer version, the app is relinked
- * and reinstalled only when the framework changed, and [previewFilter] renders the previews of one file.
+ * only when the framework changed, and [previewFilter] renders the previews of one file.
  */
-@DisableCachingByDefault(because = "Runs the iOS simulator or an app on this Mac")
+@DisableCachingByDefault(because = "Runs an app on this Mac")
 abstract class RenderComposeSwiftUIPreviewsTask : DefaultTask() {
     /** Debug `.framework` for the simulator of this Mac. Absent: the module has no iOS simulator target. */
     @get:InputDirectory
@@ -116,8 +117,8 @@ abstract class RenderComposeSwiftUIPreviewsTask : DefaultTask() {
     abstract val assetCatalogs: ConfigurableFileCollection
 
     /**
-     * Simulator name or UDID, or `mac`. Default: `Compose SwiftUI Previews`, created like the booted iPhone and run in
-     * the background; the Mac in a module without an iOS simulator target.
+     * A device of Xcode by name (`iPhone 17 Pro`), or `mac`. Default: `iPhone 17`; the Mac in a module without an iOS
+     * simulator target.
      */
     @get:Input
     @get:Optional
@@ -139,10 +140,14 @@ abstract class RenderComposeSwiftUIPreviewsTask : DefaultTask() {
     @get:Optional
     abstract val golden: Property<String>
 
-    /** Key of a preview to open live on the simulator instead of rendering (`-PcomposeSwiftUI.interactivePreview`). */
+    /** Key of a preview to open live in a window instead of rendering (`-PcomposeSwiftUI.interactivePreview`). */
     @get:Input
     @get:Optional
     abstract val interactivePreview: Property<String>
+
+    /** The integrations of `composeSwiftUI { integrations }`, which the previews can use. */
+    @get:Input
+    abstract val integrations: ListProperty<String>
 
     /** Longest wait for a preview that keeps changing (an endless animation) before it is snapshotted. */
     @get:Input
@@ -159,7 +164,7 @@ abstract class RenderComposeSwiftUIPreviewsTask : DefaultTask() {
     abstract val outputDirectory: DirectoryProperty
 
     init {
-        // The simulator is outside Gradle's view: always render when asked.
+        // The host is outside Gradle's view: always render when asked.
         outputs.upToDateWhen { false }
     }
 
@@ -194,44 +199,29 @@ abstract class RenderComposeSwiftUIPreviewsTask : DefaultTask() {
         }
         val byDevice = jobs.groupBy { it.device.ifEmpty { device.orNull.orEmpty() } }
         byDevice.keys.map(::platformOf).toSet().forEach(::framework)
-        // One simulator per device, found (and booted) while the app links, then rendering in parallel.
+        // One host per device, found while the app links, then rendering in parallel.
         val pool = Executors.newFixedThreadPool(byDevice.size.coerceAtLeast(1))
         val devices = work.resolve(DEVICES_FILE_NAME)
         @Suppress("UNCHECKED_CAST")
         val known = runCatching { JsonSlurper().parse(devices) as Map<String, String> }.getOrNull().orEmpty()
         val results = try {
-            val simulators = byDevice.keys.associateWith { name ->
-                // A host still running there: the simulator is booted, no need to ask simctl.
-                val running = known[name]?.takeIf { udid -> hostPid(work.resolve("host-$udid.json"))?.let(::isAlive) == true }
-                pool.submit(Callable { if (platformOf(name) == HostPlatform.MAC) MAC_HOST else running ?: timed("simulator") { simulator(name.ifEmpty { null }) } })
-            }
+            val hosts = byDevice.keys.associateWith { hostId(it.ifEmpty { null }) }
             // The app of each platform the module has a framework for: hosts left running on the other one stay current.
             val apps = HostPlatform.entries.filter(::hasFramework).associateWith { timed("host app") { buildHostApp(work, it) } }
             // For the IDE, which talks to the running hosts directly (live preview, literal edits).
-            // Merged: a render of some previews (or none) keeps the simulators of the others.
-            devices.writeText(JsonOutput.toJson(known + simulators.mapValues { it.value.get() }))
-            val rendered = byDevice.map { (deviceName, deviceJobs) ->
-                val udid = simulators.getValue(deviceName).get()
-                pool.submit(Callable { renderOn(deviceName, udid, deviceJobs, apps.getValue(hostPlatform(udid)), work, out) })
+            // Merged: a render of some previews (or none) keeps the hosts of the others.
+            devices.writeText(JsonOutput.toJson(known + hosts))
+            byDevice.map { (deviceName, deviceJobs) ->
+                val host = hosts.getValue(deviceName)
+                pool.submit(Callable { renderOn(deviceName, host, deviceJobs, apps.getValue(hostPlatform(host)), work, out) })
             }.flatMap { it.get() }
-            // Hosts of other simulators still running an older build: updated, for the IDE's live literals and previews.
-            val used = simulators.values.map { it.get() }.toSet()
-            (known.values.toSet() - used).filter { udid ->
-                val pid = hostPid(work.resolve("host-$udid.json"))
-                val stamp = hostDirectory(work, hostPlatform(udid)).resolve("app.stamp")
-                hostPlatform(udid) in apps && pid != null && isAlive(pid) &&
-                    work.resolve("host-$udid.build").let { !it.exists() || it.readText() != stamp.readText() }
-            }.forEach { udid ->
-                timed("update host") {
-                    install(udid, apps.getValue(hostPlatform(udid)), work)
-                    launch(udid, emptyList(), BATCH_SIZE, out, work)
-                }
-            }
-            rendered
         } finally {
             pool.shutdown()
         }
-        writeResults(out, manifest, jobs.map { it.id }.toSet(), results)
+        // In the order of the manifest: they come as they are done.
+        val places = jobs.withIndex().associate { (i, job) -> job.key to i }
+        val ordered = results.sortedWith(compareBy({ places[(it["key"] as String).substringBefore('#')] }, { (it["key"] as String).substringAfter('#', "0").toIntOrNull() }))
+        writeResults(out, manifest, jobs.map { it.id }.toSet(), ordered)
         val report = timed("report") { writeReport(out, results) }
 
         val failed = results.count { it["error"] != null }
@@ -255,7 +245,7 @@ abstract class RenderComposeSwiftUIPreviewsTask : DefaultTask() {
         val keys = results.map { it["key"] }.toSet()
         val ordered = previousResults(out).filter { it["key"] in keys }
         val firstImage = ordered.firstOrNull { it["file"] != null }?.get("key")
-        val sections = ordered.map { result ->
+        val sections = ordered.parallelStream().map { result ->
             val key = result["key"] as String
             val image = (result["file"] as? String)?.let(out::resolve)?.takeIf { it.isFile }
             val analysis = image?.let {
@@ -275,7 +265,7 @@ abstract class RenderComposeSwiftUIPreviewsTask : DefaultTask() {
                     .getOrNull()
             }
             PreviewReport.markdown(result["title"] as? String ?: key, key, image, result["error"] as? String, analysis)
-        }
+        }.toList()
         return out.resolve(REPORT_FILE_NAME).apply {
             writeText("# Compose SwiftUI previews\n\n" + sections.joinToString(""))
         }
@@ -310,21 +300,25 @@ abstract class RenderComposeSwiftUIPreviewsTask : DefaultTask() {
     }
 
     /**
-     * Renders [jobs] on the simulator [udid] (named [deviceName] by the previews) and returns one result per rendered
+     * Renders [jobs] on the host [id] (its device is named [deviceName] by the previews) and returns one result per rendered
      * image or failed preview. A crash (a Kotlin exception in a preview) ends the app: the previews it was composing
-     * are rendered again one at a time, so only the culprit fails, with the end of the app's output as its error.
+     * are rendered again one at a time, the last one first, so only the culprit fails, with the end of the app's output
+     * as its error.
      */
-    private fun renderOn(deviceName: String, udid: String, jobs: List<Job>, app: File, work: File, out: File): List<Map<String, Any?>> {
-        timed("install") { install(udid, app, work) }
+    private fun renderOn(deviceName: String, id: String, jobs: List<Job>, app: File, work: File, out: File): List<Map<String, Any?>> {
         val results = ArrayList<Map<String, Any?>>()
         // Previews that crashed last time likely crash again: alone and first, so only they cost a relaunch.
-        val crashed = previousResults(out).filter { it["crashed"] == true }.map { it["key"] as String }.toSet()
-        var suspects = jobs.filter { job -> crashed.any { it.substringBefore('#') == job.key } }
-        var pending = jobs - suspects.toSet()
+        val previous = previousResults(out)
+        val crashed = previous.filter { it["crashed"] == true }.map { (it["key"] as String).substringBefore('#') }.toSet()
+        // The ones that never stand still take the longest: first, for the others to fill the time.
+        val endless = previous.filter { (it["milliseconds"] as? Number)?.toInt().let { ms -> ms != null && ms >= settleMilliseconds.get() } }
+            .map { (it["key"] as String).substringBefore('#') }.toSet()
+        var suspects = jobs.filter { it.key in crashed }
+        var pending = (jobs - suspects.toSet()).sortedBy { it.key !in endless }
         while (pending.isNotEmpty() || suspects.isNotEmpty()) {
             val isolating = suspects.isNotEmpty()
             val batch = if (isolating) suspects else pending
-            val run = timed("render ${batch.size} preview(s)") { launch(udid, batch, if (isolating) 1 else BATCH_SIZE, out, work) }
+            val run = timed("render ${batch.size} preview(s)") { if (isolating) launch(id, app, batch, 1, out, work) else share(id, app, batch, out, work) }
             val begun = run.begun.map { it.substringBefore('#') }.toSet()
             val doneUnits = run.done.map { it["key"] as String }.toSet()
             // A job is unfinished when one of its units (parameter values) began and never ended.
@@ -339,14 +333,19 @@ abstract class RenderComposeSwiftUIPreviewsTask : DefaultTask() {
                 val culprit = batch.firstOrNull { it.key in unfinished }
                     ?: throw GradleException("Compose SwiftUI: the preview host stopped unexpectedly:\n${run.output.takeLast(4000)}")
                 val error = if (run.stalled) {
-                    "The preview didn't finish within $STALL_SECONDS s: it blocks the main thread (an endless loop?)"
+                    "The preview didn't finish within $ALONE_STALL_SECONDS s: it blocks the main thread (an endless loop?)"
                 } else {
                     crashMessage(run.output)
                 }
                 results += mapOf("key" to culprit.key, "id" to culprit.id, "error" to error, "crashed" to true)
-                suspects = batch.filter { it.key !in begun || (it.key in unfinished && it !== culprit) }
+                // Found: the others are innocent until the next crash, except the ones that crashed last time.
+                val left = batch.filter { it.key !in begun || (it.key in unfinished && it !== culprit) }
+                suspects = left.filter { it.key in crashed }
+                pending = left - suspects.toSet() + pending
             } else {
-                suspects = batch.filter { it.key in unfinished }
+                // The last one begun is the likely culprit: a preview that crashes does it as it is composed.
+                val last = run.begun.map { it.substringBefore('#') }.lastOrNull { it in unfinished }
+                suspects = batch.filter { it.key in unfinished }.sortedBy { it.key != last }
                 if (suspects.isEmpty()) {
                     throw GradleException("Compose SwiftUI: the preview host stopped unexpectedly:\n${run.output.takeLast(4000)}")
                 }
@@ -368,29 +367,74 @@ abstract class RenderComposeSwiftUIPreviewsTask : DefaultTask() {
     )
 
     /**
-     * Renders [jobs] with the host app on [udid]: sends the request to the running host when it is the current build,
-     * otherwise (re)launches it first. Follows the response until `CSUI-END`, or until the app dies (a crash).
+     * Renders [jobs] on the host [id] and, when there are many, on others of the same device: SwiftUI lays out on the main
+     * thread, one processor for each app. They take the previews one by one, so one that is still starting takes fewer, or
+     * none: it is not waited for.
      */
-    private fun launch(udid: String, jobs: List<Job>, batchSize: Int, out: File, work: File): Run =
+    private fun share(id: String, app: File, jobs: List<Job>, out: File, work: File): Run {
+        val count = hostCount(jobs.size, Runtime.getRuntime().availableProcessors())
+        if (count == 1) return launch(id, app, jobs, BATCH_SIZE, out, work)
+        val claims = java.nio.file.Files.createTempDirectory(work.toPath(), "claims-").toFile()
+        val allTaken = AtomicBoolean()
+        val pool = Executors.newFixedThreadPool(count)
+        try {
+            val runs = (1..count).map { number ->
+                val name = if (number == 1) id else "$id$SHARER$number"
+                pool.submit(Callable {
+                    val run = try {
+                        launch(name, app, jobs, SHARED_BATCH_SIZE, out, work, claims) { allTaken.get() }
+                    } catch (e: HostNotStarted) {
+                        if (number == 1) throw e
+                        logger.info("Compose SwiftUI: going on without $name", e)
+                        Run(completed = true, begun = emptyList(), done = emptyList(), errors = emptyList(), output = "")
+                    }
+                    // A host only ends when there is nothing left to take.
+                    if (run.completed && run.output.isNotEmpty()) allTaken.set(true)
+                    run
+                })
+            }.map { it.get() }
+            val failed = runs.filter { !it.completed }
+            return Run(
+                completed = failed.isEmpty(),
+                begun = (runs - failed.toSet() + failed).flatMap { it.begun },
+                done = runs.flatMap { it.done },
+                errors = runs.flatMap { it.errors },
+                output = failed.joinToString("\n") { it.output },
+                stalled = failed.any { it.stalled },
+            )
+        } catch (e: java.util.concurrent.ExecutionException) {
+            throw e.cause ?: e
+        } finally {
+            pool.shutdownNow()
+            claims.deleteRecursively()
+        }
+    }
+
+    private class HostNotStarted(message: String) : GradleException(message)
+
+    /**
+     * Renders [jobs] with the host [id], which runs [app]: sends the request to the running host when it is the current build,
+     * otherwise (re)launches it first. Follows the response until `CSUI-END`, or until the app dies (a crash). With [claims],
+     * the host only takes the previews no other has taken, and is left alone once there are none ([allTaken]).
+     */
+    private fun launch(id: String, app: File, jobs: List<Job>, batchSize: Int, out: File, work: File, claims: File? = null, allTaken: () -> Boolean = { false }): Run =
         // One request at a time per host, with the IDE's (live literals): the host only reads the latest one.
-        java.io.RandomAccessFile(work.resolve("request-$udid.lock"), "rw").channel.use { channel ->
-            channel.lock().use { request(udid, jobs, batchSize, out, work) }
+        java.io.RandomAccessFile(work.resolve("request-$id.lock"), "rw").channel.use { channel ->
+            channel.lock().use { request(id, app, jobs, batchSize, out, work, claims, allTaken) }
         }
 
     @Suppress("UNCHECKED_CAST")
-    private fun request(udid: String, jobs: List<Job>, batchSize: Int, out: File, work: File): Run {
+    private fun request(id: String, app: File, jobs: List<Job>, batchSize: Int, out: File, work: File, claims: File?, allTaken: () -> Boolean): Run {
         val seq = System.currentTimeMillis() * 1000 + (System.nanoTime() / 1000) % 1000
-        val response = work.resolve("response-$udid.log").apply { delete() }
-        val request = work.resolve("request-$udid.json")
-        val state = work.resolve("host-$udid.json")
-        val build = work.resolve("host-$udid.build")
-        val bundleKey = hostDirectory(work, hostPlatform(udid)).resolve("app.stamp").readText()
+        val response = work.resolve("response-$id.log").apply { delete() }
+        val request = work.resolve("request-$id.json")
+        val state = work.resolve("host-$id.json")
+        val build = work.resolve("host-$id.build")
+        val bundleKey = hostDirectory(work, hostPlatform(id)).resolve("app.stamp").readText()
         val started = System.nanoTime()
         var pid = hostPid(state)?.takeIf { build.exists() && build.readText() == bundleKey && isAlive(it) }
-        // Another app came to the foreground of the simulator (the host of another module): only the foreground app renders.
-        if (pid != null && !hostActive(state)) activate(udid, work, state)
         // Written in one move: the host polls the file and must never read half of it.
-        val tmp = work.resolve("request-$udid.json.tmp")
+        val tmp = work.resolve("request-$id.json.tmp")
         tmp.writeText(
             JsonOutput.toJson(
                 mapOf(
@@ -401,32 +445,32 @@ abstract class RenderComposeSwiftUIPreviewsTask : DefaultTask() {
                     "batchSize" to batchSize,
                     "settleMilliseconds" to settleMilliseconds.get(),
                     "interactive" to false,
+                    "claims" to claims?.path,
                 ),
             ),
         )
         java.nio.file.Files.move(tmp.toPath(), request.toPath(), java.nio.file.StandardCopyOption.REPLACE_EXISTING, java.nio.file.StandardCopyOption.ATOMIC_MOVE)
 
+        val nothing = Run(completed = true, begun = emptyList(), done = emptyList(), errors = emptyList(), output = "")
         if (pid == null) {
-            stopHost(udid, work)
-            if (hostPlatform(udid) == HostPlatform.MAC) {
-                launchMacHost(work, mapOf("COMPOSE_SWIFTUI_PREVIEW_REQUEST" to request.path, "COMPOSE_SWIFTUI_PREVIEW_STATE" to state.path))
-            } else {
-                // simctl passes SIMCTL_CHILD_* variables to the app without the prefix.
-                launchOnSimulator(
-                    udid, work,
-                    mapOf(
-                        "SIMCTL_CHILD_COMPOSE_SWIFTUI_PREVIEW_REQUEST" to request.path,
-                        "SIMCTL_CHILD_COMPOSE_SWIFTUI_PREVIEW_STATE" to state.path,
-                    ),
-                )
+            val log = work.resolve("host-$id.log")
+            // One that the last render didn't wait for can still be on its way.
+            var process = starting(id, work)?.takeIf { build.exists() && build.readText() == bundleKey }
+            if (process == null) {
+                stopHost(id, work)
+                val idle = if (SHARER in id) mapOf("COMPOSE_SWIFTUI_PREVIEW_IDLE" to "$SHARER_IDLE_SECONDS") else emptyMap()
+                process = start(id, app, work, mapOf("COMPOSE_SWIFTUI_PREVIEW_REQUEST" to request.path, "COMPOSE_SWIFTUI_PREVIEW_STATE" to state.path) + idle, log).toHandle()
+                build.writeText(bundleKey)
+                startingFile(id, work).writeText("${process.pid()}")
             }
-            build.writeText(bundleKey)
             val deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(60)
-            while (pid == null && System.nanoTime() < deadline) {
-                Thread.sleep(20)
+            while (pid == null && System.nanoTime() < deadline && process.isAlive) {
+                if (allTaken()) return nothing
+                Thread.sleep(POLL_MILLISECONDS)
                 pid = hostPid(state)
             }
-            pid ?: throw GradleException("Compose SwiftUI: the preview host didn't start on ${if (hostPlatform(udid) == HostPlatform.MAC) "the Mac" else "the simulator"}")
+            startingFile(id, work).delete()
+            pid ?: throw HostNotStarted("Compose SwiftUI: the preview host didn't start:\n${runCatching { log.readText() }.getOrDefault("").takeLast(4000)}")
             logger.info("Compose SwiftUI: host launched in ${(System.nanoTime() - started) / 1_000_000} ms")
         }
 
@@ -470,15 +514,17 @@ abstract class RenderComposeSwiftUIPreviewsTask : DefaultTask() {
         while (!completed) {
             drain()
             if (completed) break
+            if (output.isEmpty() && allTaken()) return nothing
             if (!isAlive(pid)) {
                 Thread.sleep(100)
                 drain()
                 break
             }
             // A preview blocking the main thread: killed, then found like a crash.
-            if (System.nanoTime() - progressAt > TimeUnit.SECONDS.toNanos(STALL_SECONDS)) {
-                logger.warn("Compose SwiftUI: no progress for $STALL_SECONDS s: stopping the preview host")
-                stopHost(udid, work)
+            val patience = if (batchSize == 1) ALONE_STALL_SECONDS else STALL_SECONDS
+            if (System.nanoTime() - progressAt > TimeUnit.SECONDS.toNanos(patience)) {
+                logger.warn("Compose SwiftUI: no progress for $patience s: stopping the preview host")
+                stopHost(id, work)
                 stalled = true
                 drain()
                 break
@@ -486,7 +532,7 @@ abstract class RenderComposeSwiftUIPreviewsTask : DefaultTask() {
             if (System.nanoTime() > deadline) {
                 throw GradleException("Compose SwiftUI: rendering timed out after $LAUNCH_TIMEOUT_MINUTES minutes (a preview blocks the main thread?)")
             }
-            Thread.sleep(15)
+            Thread.sleep(POLL_MILLISECONDS)
         }
         if (partial.isNotEmpty()) output.appendLine(partial)
         logger.info("Compose SwiftUI: host rendered in ${(System.nanoTime() - started) / 1_000_000} ms")
@@ -494,44 +540,58 @@ abstract class RenderComposeSwiftUIPreviewsTask : DefaultTask() {
     }
 
     /**
-     * Starts the Mac host as a child of Gradle, not with `open`: an app launched by LaunchServices is its own
-     * "responsible process" for privacy checks, and blocks on a permission prompt when the project is on an external
-     * volume or in a protected folder (Documents, Desktop). A child shares Gradle's access, and outlives the build.
+     * Starts [app] on the host [id] with the variables [environment]: in the background, or in a [window].
+     *
+     * A child of Gradle, not started with `open`: an app launched by LaunchServices is its own "responsible process" for
+     * privacy checks, and blocks on a permission prompt when the project is on an external volume or in a protected folder
+     * (Documents, Desktop). A child shares Gradle's access, and outlives the build.
      */
-    private fun launchMacHost(work: File, environment: Map<String, String>) {
-        val executable = hostApp(work, HostPlatform.MAC).resolve("Contents/MacOS/$HOST_NAME")
-        ProcessBuilder(executable.path)
+    private fun start(id: String, app: File, work: File, environment: Map<String, String>, log: File, window: Boolean = false): Process {
+        val mac = hostPlatform(id) == HostPlatform.MAC
+        val command = if (mac) {
+            listOf(app.resolve("Contents/MacOS/$HOST_NAME").path)
+        } else {
+            timed("simulator") { MacSimulator.install() }.command(app, MacSimulator.device(id.substringBefore(SHARER))) + listOf("--data", work.resolve("data/$id").path) + environment.flatMap { (k, v) -> listOf("--env", "$k=$v") } +
+                if (window) emptyList() else listOf("--headless", "--env", "COMPOSE_SWIFTUI_SIMULATOR_OFFSCREEN=1")
+        }
+        return ProcessBuilder(command)
             .redirectInput(ProcessBuilder.Redirect.from(File("/dev/null")))
-            .redirectOutput(ProcessBuilder.Redirect.DISCARD)
-            .redirectError(ProcessBuilder.Redirect.DISCARD)
-            .apply { environment().putAll(environment) }
+            .redirectErrorStream(true)
+            .redirectOutput(log)
+            .apply { if (mac) environment().putAll(environment) }
             .start()
     }
 
-    /** Kills the rendering host of [udid], if running: much faster than letting simctl terminate it. */
-    private fun stopHost(udid: String, work: File) {
-        val state = work.resolve("host-$udid.json")
-        hostPid(state)?.let { pid -> ProcessHandle.of(pid).ifPresent { it.destroyForcibly(); it.onExit().get(5, TimeUnit.SECONDS) } }
-        state.delete()
+    /** Kills the rendering host [id], if running. */
+    private fun stopHost(id: String, work: File) = stopHosts(listOf(id), work)
+
+    private fun stopHosts(ids: List<String>, work: File) {
+        val stopping = ids.mapNotNull { hostPid(work.resolve("host-$it.json")) }.mapNotNull { ProcessHandle.of(it).orElse(null) }
+        stopping.forEach { it.destroyForcibly() }
+        // Not `onExit()`: Java only looks every 300 ms at a process that isn't its child.
+        val deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(5)
+        while (stopping.any { it.isAlive }) {
+            if (System.nanoTime() > deadline) throw GradleException("Compose SwiftUI: the preview host ${stopping.first { it.isAlive }.pid()} doesn't stop")
+            Thread.sleep(2)
+        }
+        for (id in ids) {
+            work.resolve("host-$id.json").delete()
+            starting(id, work)?.destroy()
+            startingFile(id, work).delete()
+        }
+    }
+
+    private fun startingFile(id: String, work: File) = work.resolve("host-$id.starting")
+
+    /** The process of the host [id] that has been started and is not up yet. */
+    private fun starting(id: String, work: File): ProcessHandle? {
+        val pid = runCatching { startingFile(id, work).readText().trim().toLong() }.getOrNull() ?: return null
+        // The number can be another program's since.
+        return ProcessHandle.of(pid).orElse(null)?.takeIf { it.isAlive && it.info().command().orElse("").substringAfterLast('/') in setOf("SimulatorHost", HOST_NAME) }
     }
 
     private fun hostPid(state: File): Long? =
         runCatching { Regex("""\d+""").find(state.readText())?.value?.toLong() }.getOrNull()
-
-    /** The host writes `"active": false` in its state when it leaves the foreground. */
-    private fun hostActive(state: File) = runCatching { "\"active\": false" !in state.readText() }.getOrDefault(true)
-
-    /** Brings the running host back to the foreground: `simctl launch` activates an app that runs. */
-    private fun activate(udid: String, work: File, state: File) {
-        // The Mac host renders in the background.
-        if (hostPlatform(udid) == HostPlatform.MAC) return
-        exec("xcrun", "simctl", "launch", udid, bundleId(work))
-        val deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(5)
-        while (!hostActive(state) && System.nanoTime() < deadline) Thread.sleep(20)
-    }
-
-    /** One app per module: hosts of several modules (or projects) can share a simulator. */
-    private fun bundleId(work: File) = "$BUNDLE_ID.${sha256(listOf(work.canonicalPath.toByteArray()))}"
 
     /** Where the previews of [deviceName] (a `device` argument, else `previewDevice`) render. */
     private fun platformOf(deviceName: String) = when {
@@ -540,8 +600,10 @@ abstract class RenderComposeSwiftUIPreviewsTask : DefaultTask() {
         else -> HostPlatform.IOS
     }
 
-    /** The Mac host stands where a simulator UDID does elsewhere (state, request and response files, `devices.json`). */
-    private fun hostPlatform(udid: String) = if (udid == MAC_HOST) HostPlatform.MAC else HostPlatform.IOS
+    /** The host of the previews of the device [name] (null: the default one), in the names of its files and for the IDE. */
+    private fun hostId(name: String?) = if (platformOf(name.orEmpty()) == HostPlatform.MAC) MAC_HOST else fileName(MacSimulator.device(name ?: device.orNull))
+
+    private fun hostPlatform(id: String) = if (id.substringBefore(SHARER) == MAC_HOST) HostPlatform.MAC else HostPlatform.IOS
 
     private fun hasFramework(platform: HostPlatform) = when (platform) {
         HostPlatform.IOS -> frameworkDirectory.isPresent
@@ -574,7 +636,6 @@ abstract class RenderComposeSwiftUIPreviewsTask : DefaultTask() {
 
     private fun hostApp(work: File, platform: HostPlatform) = hostDirectory(work, platform).resolve("$HOST_NAME.app")
 
-    // Simulator apps are processes of this Mac.
     private fun isAlive(pid: Long) = ProcessHandle.of(pid).map { it.isAlive }.orElse(false)
 
     /** The Kotlin exception (or the end of the output) of a crashed preview. */
@@ -628,7 +689,7 @@ abstract class RenderComposeSwiftUIPreviewsTask : DefaultTask() {
         ?.let { runCatching { (JsonSlurper().parse(it) as Map<String, Any?>)["previews"] as List<Map<String, Any?>> }.getOrNull() }
         .orEmpty()
 
-    /** Opens the preview [key] (`<variant key>` or `<variant key>#<parameter index>`) live on its simulator. */
+    /** Opens the preview [key] (`<variant key>` or `<variant key>#<parameter index>`) live in a window. */
     private fun openInteractive(manifest: List<ManifestPreview>, key: String, work: File) {
         val jobs = manifest.flatMap { it.jobs() }
         val base = key.substringBefore('#')
@@ -638,9 +699,8 @@ abstract class RenderComposeSwiftUIPreviewsTask : DefaultTask() {
         val index = key.substringAfter('#', "").toIntOrNull() ?: -1
         val platform = platformOf(job.device.ifEmpty { device.orNull.orEmpty() })
         val app = timed("host app") { buildHostApp(work, platform) }
-        val udid = if (platform == HostPlatform.MAC) MAC_HOST else simulator(job.device.ifEmpty { device.orNull })
-        install(udid, app, work)
-        val request = work.resolve("interactive-$udid.json")
+        val id = hostId(job.device.ifEmpty { device.orNull })
+        val request = work.resolve("interactive-$id.json")
         request.writeText(
             JsonOutput.toJson(
                 mapOf(
@@ -650,15 +710,9 @@ abstract class RenderComposeSwiftUIPreviewsTask : DefaultTask() {
             ),
         )
         // Replaces the rendering host, which the next render launches again.
-        stopHost(udid, work)
-        if (platform == HostPlatform.MAC) {
-            launchMacHost(work, mapOf("COMPOSE_SWIFTUI_PREVIEW_REQUEST" to request.path))
-            logger.lifecycle("Compose SwiftUI: ${job.variant["title"]} is running on the Mac")
-            return
-        }
-        launchOnSimulator(udid, work, mapOf("SIMCTL_CHILD_COMPOSE_SWIFTUI_PREVIEW_REQUEST" to request.path))
-        exec("open", "-a", "Simulator", "--args", "-CurrentDeviceUDID", udid)
-        logger.lifecycle("Compose SwiftUI: ${job.variant["title"]} is running on the simulator")
+        stopHost(id, work)
+        start(id, app, work, mapOf("COMPOSE_SWIFTUI_PREVIEW_REQUEST" to request.path), work.resolve("interactive-$id.log"), window = true)
+        logger.lifecycle("Compose SwiftUI: ${job.variant["title"]} is running ${if (platform == HostPlatform.MAC) "on the Mac" else "on $id"}")
     }
 
     /** The debug framework a host app links, and what goes with it. */
@@ -680,7 +734,7 @@ abstract class RenderComposeSwiftUIPreviewsTask : DefaultTask() {
         val app = hostApp(work, platform)
         // A Mac app keeps its files in Contents; an iOS app at its root.
         val contents = if (mac) app.resolve("Contents") else app
-        val sdk = exec("xcrun", "--sdk", if (mac) "macosx" else "iphonesimulator", "--show-sdk-path").trim()
+        val sdk = timed("host app: SDK") { exec("xcrun", "--sdk", if (mac) "macosx" else "iphonesimulator", "--show-sdk-path").trim() }
         val arch = if (arm64) "arm64" else "x86_64"
         val triple = if (mac) "$arch-apple-macos14.0" else "$arch-apple-ios17.0-simulator"
         val common = arrayOf("-target", triple, "-sdk", sdk, "-F", framework.parentFile.path)
@@ -688,11 +742,14 @@ abstract class RenderComposeSwiftUIPreviewsTask : DefaultTask() {
         // The host's Swift code only uses the renderer, the runtime classes and `ComposeSwiftUIPreviews.host`, whose
         // ObjC names only change with the library version: compile it once, not on every change to the app's API.
         val sources = buildList {
-            RendererResources.files().forEach { add(it to RendererResources.read(it)) }
+            // The frameworks of the others would only make the app slower to compile and to start.
+            val listed = RendererResources.files().filter { it.startsWith(INTEGRATIONS) && it.removePrefix(INTEGRATIONS).removeSuffix(".swift") in integrations.get() }
+            RendererResources.files().filter { (!it.startsWith(INTEGRATIONS) || it in listed) && it != IntegrationsRegistration.FILE }.forEach { add(it to RendererResources.read(it)) }
+            add(IntegrationsRegistration.FILE to IntegrationsRegistration.swift(listed.map { it.removePrefix(INTEGRATIONS).removeSuffix(".swift") to RendererResources.read(it).decodeToString() }).toByteArray())
             add("KotlinModule.swift" to "@_exported import ${inputs.name}\n".toByteArray())
             RendererResources.previewHost().forEach { (name, text) -> add(name to text.toByteArray()) }
         }
-        val key = sha256(sources.map { it.second } + listOf(sdk, inputs.name, rendererVersion, triple).map { it.toByteArray() } + exportedNames(framework, sources))
+        val key = sha256(sources.map { it.second } + listOf(sdk, inputs.name, rendererVersion, triple).map { it.toByteArray() } + timed("host app: names") { exportedNames(framework, sources) })
         val objectFile = dir.resolve("host-$key.o")
         if (!objectFile.exists()) {
             src.deleteRecursively()
@@ -716,9 +773,7 @@ abstract class RenderComposeSwiftUIPreviewsTask : DefaultTask() {
         )
         val resources = inputs.resources.filter { it.isDirectory }
         val catalogs = inputs.assetCatalogs.filter { it.isDirectory }.sortedBy { it.path }
-        val bundleId = if (mac) "$BUNDLE_ID.mac.${sha256(listOf(work.canonicalPath.toByteArray()))}" else bundleId(work)
-        // For the IDE, which activates the simulator host itself.
-        if (!mac) work.resolve(BUNDLE_ID_FILE_NAME).writeText(bundleId)
+        val bundleId = (if (mac) "$BUNDLE_ID.mac." else "$BUNDLE_ID.") + sha256(listOf(work.canonicalPath.toByteArray()))
         val bundleKey = sha256(
             listOf(linkKey, binary.stamp(), bundleId).map { it.toByteArray() } +
                 (resources + catalogs).flatMap { dir -> dir.walkTopDown().filter { it.isFile }.map { it.stamp().toByteArray() } },
@@ -728,13 +783,16 @@ abstract class RenderComposeSwiftUIPreviewsTask : DefaultTask() {
         val executable = if (mac) contents.resolve("MacOS/$HOST_NAME") else app.resolve(HOST_NAME)
         if (executable.exists() && bundleStamp.exists() && bundleStamp.readText() == bundleKey) return app
 
-        // The Mac host runs from this bundle (a simulator runs a copy): never change it under a running host.
-        if (mac) stopHost(MAC_HOST, work)
+        // The hosts run from this bundle: never change it under them.
+        work.listFiles { file -> file.name.startsWith("host-") && file.extension in setOf("json", "starting") }.orEmpty()
+            .map { it.name.removePrefix("host-").substringBeforeLast('.') }.distinct()
+            .filter { hostPlatform(it) == platform }
+            .let { timed("host app: stop") { stopHosts(it, work) } }
         if (!executable.exists() || !linkStamp.exists() || linkStamp.readText() != linkKey) {
             app.deleteRecursively()
             executable.parentFile.mkdirs()
             try {
-                exec(
+                timed("host app: link") { exec(
                     "xcrun", "swiftc", *common, objectFile.path, "-framework", inputs.name, "-lc++",
                     // system libraries that common KMP libraries link through the app (SQLDelight: sqlite3)
                     "-lsqlite3", "-lz",
@@ -743,7 +801,7 @@ abstract class RenderComposeSwiftUIPreviewsTask : DefaultTask() {
                     // Like Xcode's default DEAD_CODE_STRIPPING: unused C interop wrappers must not need their symbols.
                     "-Xlinker", "-dead_strip",
                     *inputs.linkerOpts.flatMap { listOf("-Xlinker", it) }.toTypedArray(),
-                )
+                ) }
             } catch (e: GradleException) {
                 if ("Undefined symbols" !in e.message.orEmpty()) throw e
                 throw GradleException(
@@ -765,7 +823,7 @@ abstract class RenderComposeSwiftUIPreviewsTask : DefaultTask() {
             exec("ditto", framework.path, contents.resolve("Frameworks/${framework.name}").path)
         }
         contents.resolve("Info.plist").writeText(if (mac) macInfoPlist(bundleId) else infoPlist(bundleId))
-        exec("codesign", "--force", "--deep", "--sign", "-", app.path)
+        timed("host app: sign") { exec("codesign", "--force", "--deep", "--sign", "-", app.path) }
         bundleStamp.writeText(bundleKey)
         return app
     }
@@ -806,86 +864,6 @@ abstract class RenderComposeSwiftUIPreviewsTask : DefaultTask() {
 
     private fun File.stamp() = "$path:${length()}:${lastModified()}"
 
-    /**
-     * Launches the host on the simulator [udid]. When the simulator no longer knows the app (its files are there, but it
-     * isn't registered: after an erase, a crash of the simulator's services, or a runtime update), installs it again
-     * and retries once.
-     */
-    private fun launchOnSimulator(udid: String, work: File, environment: Map<String, String>) {
-        val launch = { exec("xcrun", "simctl", "launch", "--terminate-running-process", udid, bundleId(work), environment = environment) }
-        try {
-            launch()
-        } catch (e: GradleException) {
-            if ("FBSOpenApplicationServiceErrorDomain" !in e.message.orEmpty()) throw e
-            logger.lifecycle("Compose SwiftUI: the simulator lost the preview host, installing it again")
-            exec("xcrun", "simctl", "install", udid, hostApp(work, HostPlatform.IOS).path)
-            work.resolve("container-$udid.txt").delete()
-            work.resolve("installed-$udid.stamp").writeText(hostDirectory(work, HostPlatform.IOS).resolve("app.stamp").readText())
-            launch()
-        }
-    }
-
-    /**
-     * Installs the app unless the same build is already installed on [udid]. Once installed, a new build replaces the
-     * files of the installed app in place: much faster than `simctl install`, which copies and registers the whole app.
-     */
-    private fun install(udid: String, app: File, work: File) {
-        // The Mac host runs from the bundle it was built in.
-        if (hostPlatform(udid) == HostPlatform.MAC) return
-        val stamp = work.resolve("installed-$udid.stamp")
-        val build = work.resolve("app.stamp").readText()
-        // Where the app is installed, remembered: asking simctl takes half a second. Gone after an erase or uninstall.
-        val known = work.resolve("container-$udid.txt")
-        val container = runCatching { File(known.readText()) }.getOrNull()?.takeIf { it.resolve(HOST_NAME).isFile }
-            ?: runCatching { File(exec("xcrun", "simctl", "get_app_container", udid, bundleId(work)).trim()) }
-                .getOrNull()?.takeIf { it.isDirectory }
-        if (container != null && stamp.exists() && stamp.readText() == build) return
-        stopHost(udid, work)
-        if (container != null) {
-            exec("rsync", "-a", "--delete", "${app.path}/", "${container.path}/")
-            known.writeText(container.path)
-        } else {
-            exec("xcrun", "simctl", "install", udid, app.path)
-            known.delete()
-        }
-        stamp.writeText(build)
-    }
-
-    /**
-     * UDID of the requested simulator, booted if needed. By default, a simulator of its own (`Compose SwiftUI
-     * Previews`, like the booted or newest iPhone), booted in the background: the host app must be in the foreground of
-     * its device to render, and it would take over the simulator the app is run on.
-     */
-    @Suppress("UNCHECKED_CAST")
-    private fun simulator(wanted: String?): String {
-        val json = JsonSlurper().parseText(exec("xcrun", "simctl", "list", "devices", "available", "-j")) as Map<String, Any?>
-        // runtime identifier, name, udid, state, device type
-        val devices = (json["devices"] as Map<String, List<Map<String, Any?>>>).flatMap { (runtime, list) ->
-            list.map { listOf(runtime, it["name"] as String, it["udid"] as String, it["state"] as String, it["deviceTypeIdentifier"] as? String ?: "") }
-        }
-        val device = if (wanted != null) {
-            // Several runtimes can have a device of that name: prefer a booted one, else the newest runtime.
-            devices.filter { it[1] == wanted || it[2] == wanted }.let { matches -> matches.firstOrNull { it[3] == "Booted" } ?: matches.lastOrNull() }
-                ?: throw GradleException("Compose SwiftUI: no iOS simulator named $wanted")
-        } else {
-            devices.firstOrNull { it[1] == PREVIEW_DEVICE_NAME } ?: run {
-                val model = devices.firstOrNull { it[3] == "Booted" && it[1].startsWith("iPhone") }
-                    ?: devices.lastOrNull { it[1].startsWith("iPhone") }
-                    ?: throw GradleException("Compose SwiftUI: no iOS simulator found: install an iOS runtime in Xcode › Settings › Components")
-                logger.lifecycle("Compose SwiftUI: creating the simulator \"$PREVIEW_DEVICE_NAME\" (${model[1]})")
-                val udid = exec("xcrun", "simctl", "create", PREVIEW_DEVICE_NAME, model[4], model[0]).trim()
-                listOf(model[0], PREVIEW_DEVICE_NAME, udid, "Shutdown", model[4])
-            }
-        }
-        val (_, name, udid, state) = device
-        if (state != "Booted") {
-            // Booted without a window: rendering happens in the background.
-            logger.lifecycle("Compose SwiftUI: booting $name")
-            exec("xcrun", "simctl", "bootstatus", udid, "-b", timeoutMinutes = 5)
-        }
-        return udid
-    }
-
     private fun <T> timed(step: String, block: () -> T): T {
         val start = System.nanoTime()
         return block().also { logger.info("Compose SwiftUI: $step took ${(System.nanoTime() - start) / 1_000_000} ms") }
@@ -925,28 +903,41 @@ abstract class RenderComposeSwiftUIPreviewsTask : DefaultTask() {
         /** The last render for agents: images, component trees, UI checks, comparisons. */
         const val REPORT_FILE_NAME = "report.md"
 
-        /** Simulator of each device name of the last render (`""`: the default one), read by the IntelliJ plugin. */
+        /** Host of each device name of the last render (`""`: the default one), read by the IntelliJ plugin. */
         const val DEVICES_FILE_NAME = "devices.json"
 
         /** `{"previews": [qualified names], "interactive": key}`, written by the IntelliJ plugin before each render. */
         const val IDE_REQUEST_FILE_NAME = "ide-request.json"
-        /** Bundle ID of the module's host app, read by the IntelliJ plugin. */
-        const val BUNDLE_ID_FILE_NAME = "bundle-id"
         const val HOST_NAME = "ComposeSwiftUIPreviewHost"
 
-        /** The `device` of previews rendered on this Mac, and the name of its host in place of a simulator UDID. */
+        /** The `device` of previews rendered on this Mac, and the name of its host in place of a device. */
         const val MAC_HOST = "mac"
         const val BUNDLE_ID = "dev.nucleusframework.composeswiftui.previewhost"
 
-        /** The simulator the previews render on by default, created when missing. */
-        const val PREVIEW_DEVICE_NAME = "Compose SwiftUI Previews"
+        private const val INTEGRATIONS = "integrations/"
 
-        /** Previews composed at once, each in its own window. */
-        const val BATCH_SIZE = 8
+        /** Previews composed at once by a host, each in its own window; and by each of several. */
+        const val BATCH_SIZE = 24
+        const val SHARED_BATCH_SIZE = 12
+
+        /** Between the name of a host and the number of another one that shares its previews: `iPhone-17_2`. */
+        const val SHARER = "_"
+        const val SHARER_IDLE_SECONDS = 5 * 60
+        const val POLL_MILLISECONDS = 5L
+
+        /**
+         * How many hosts render [previews]: each has its own main thread to lay them out, and takes about 200 MB. Beyond three
+         * there is little left to gain, and the Mac is also used for something else.
+         */
+        fun hostCount(previews: Int, processors: Int) = (previews / 12).coerceAtMost(processors / 3).coerceIn(1, 3)
+
         const val LAUNCH_TIMEOUT_MINUTES = 5L
 
         /** Longest time without a rendered preview before the host is considered blocked. */
         const val STALL_SECONDS = 30L
+
+        /** The same for a suspect rendered alone. */
+        const val ALONE_STALL_SECONDS = 10L
         fun infoPlist(bundleId: String) = """
             |<?xml version="1.0" encoding="UTF-8"?>
             |<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">

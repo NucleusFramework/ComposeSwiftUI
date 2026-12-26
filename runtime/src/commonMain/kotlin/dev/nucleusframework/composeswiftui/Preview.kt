@@ -17,7 +17,7 @@ import kotlin.reflect.KClass
  *
  * @param name Title of the preview. Defaults to the function name.
  * @param group Group of the preview, to filter the previews in the IDE.
- * @param device Simulator (name or UDID) that renders this preview in the IDE. Defaults to the module's `previewDevice`.
+ * @param device Device of Xcode, by name, that renders this preview in the IDE, or `"mac"`. Defaults to the module's `previewDevice`.
  * @param width Width in points of the preview. Defaults to the device screen.
  * @param height Height in points of the preview. Defaults to the device screen, or to the content with [sizeThatFits].
  * @param sizeThatFits Sizes the preview to its content instead of the device screen, like Xcode's `.sizeThatFitsLayout`.

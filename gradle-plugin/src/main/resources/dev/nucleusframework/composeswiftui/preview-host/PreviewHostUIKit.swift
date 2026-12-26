@@ -94,13 +94,13 @@ private final class UIKitSurface: PreviewSurface {
         if job.sizeThatFits { window.frame.size = PreviewWindow.size(of: job, controller: controller, screen: screen) }
     }
 
-    func snapshot(scale: CGFloat, afterScreenUpdates: Bool) -> CGImage? {
-        let format = UIGraphicsImageRendererFormat()
-        format.scale = scale
-        return UIGraphicsImageRenderer(bounds: window.bounds, format: format).image { _ in
-            window.drawHierarchy(in: window.bounds, afterScreenUpdates: afterScreenUpdates)
-        }.cgImage
-    }
+    var layer: CALayer? { window.layer }
+
+    func look() -> PreviewLooks { Simulator.look(at: window) }
+
+    func image(_ then: @escaping @Sendable (CGImage?) -> Void) { Simulator.draw(window, scale: scale, then) }
+
+    func follow(scale: CGFloat, force: Bool, _ then: @escaping @Sendable (CGImage?) -> Void) { Simulator.follow(window, scale: scale, force: force, then) }
 
     func close() {
         window.isHidden = true
@@ -128,6 +128,34 @@ private final class UIKitSurface: PreviewSurface {
     func type(_ text: String) { KeyboardSynthesizer.type(text) }
 
     func deleteBackward() { KeyboardSynthesizer.deleteBackward() }
+}
+
+/// What the plugin's simulator, which this app runs in, does for its windows (`SimulatorDevice.m`): without a wait of the
+/// main thread, where `drawHierarchy` has it wait for the picture.
+@MainActor
+private enum Simulator {
+    private typealias Look = @convention(c) (UIWindow, UnsafeMutablePointer<Int64>) -> Void
+    private typealias Draw = @convention(c) (UIWindow, Double, @escaping @convention(block) (CGImage?) -> Void) -> Void
+
+    private typealias Follow = @convention(c) (UIWindow, Double, ObjCBool, @escaping @convention(block) (CGImage?) -> Void) -> Void
+
+    private static func function<T>(_ name: String, as type: T.Type) -> T {
+        guard let symbol = dlsym(dlopen(nil, RTLD_NOW), name) else { fatalError("Not in the simulator of the plugin: no \(name)") }
+        return unsafeBitCast(symbol, to: type)
+    }
+    private static let lookAt = function("ComposeSwiftUISimulatorLook", as: Look.self)
+    private static let followOf = function("ComposeSwiftUISimulatorFollow", as: Follow.self)
+    private static let drawOf = function("ComposeSwiftUISimulatorDraw", as: Draw.self)
+
+    static func look(at window: UIWindow) -> PreviewLooks {
+        var found: [Int64] = [0, 0, 0]
+        lookAt(window, &found)
+        return PreviewLooks(count: Int(found[0]), same: Int(found[1]), changes: Int(found[2]))
+    }
+
+    static func follow(_ window: UIWindow, scale: CGFloat, force: Bool, _ then: @escaping @Sendable (CGImage?) -> Void) { followOf(window, scale, ObjCBool(force), then) }
+
+    static func draw(_ window: UIWindow, scale: CGFloat, _ then: @escaping @Sendable (CGImage?) -> Void) { drawOf(window, scale, then) }
 }
 
 /// The window of a preview, set up from its `@Preview` arguments: size, size classes, appearance, direction.

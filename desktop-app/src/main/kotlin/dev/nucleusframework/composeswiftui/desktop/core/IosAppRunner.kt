@@ -1,6 +1,8 @@
 package dev.nucleusframework.composeswiftui.desktop.core
 
+import dev.nucleusframework.composeswiftui.simulator.OwnSimulator
 import java.io.File
+import java.net.ServerSocket
 import java.util.concurrent.Executors
 
 /** Builds, installs, and launches an Xcode iOS app on the simulator (local or remote Mac), streaming logs. */
@@ -46,7 +48,15 @@ class IosAppRunner {
             val resolvedConfig = configuration.ifBlank { "Debug" }
             val derivedData = "${shell.home}/.compose-swiftui/DerivedData/${Integer.toHexString(local.hashCode())}"
             val buildLock = workspace?.buildLock ?: "${shell.home}/.compose-swiftui/locks/${Integer.toHexString(base.hashCode())}.lock"
-            val script = """
+            val own = simulator.takeIf(OwnSimulator::isOwn)?.let { id ->
+                OwnSimulator.Running(ServerSocket(0).use { it.localPort }, OwnSimulator.deviceOf(id), ::stop)
+            }
+            val installed = runCatching { if (own == null) null else Simulators(shell).installOwn() }.getOrElse {
+                onLine(it.message ?: it.toString())
+                onExit(-1)
+                return@execute
+            }
+            val runOnXcodes = """
                 run() {
                   udid=${shellQuote(simulator)}
                   if [[ -n ${'$'}udid && ! ${'$'}udid =~ ^[0-9A-F-]{36}${'$'} ]]; then
@@ -70,10 +80,17 @@ class IosAppRunner {
                   echo "${'$'}udid ${'$'}bundle" > ${shellQuote("$derivedData/running")}
                   xcrun simctl launch --console-pty --terminate-running-process ${'$'}udid ${'$'}bundle
                 }
+            """.trimIndent()
+            val run = if (own == null) runOnXcodes else {
+                OwnSimulator.runFunction(installed!!, own.device, own.port, path, resolvedScheme, resolvedConfig, derivedData, buildLock)
+            }
+            val script = run + "\n" + """
                 rm -f ${shellQuote("$derivedData/running")}
                 exec 3<&0
                 ( cat <&3 >/dev/null 2>&1
                   read -r udid bundle < ${shellQuote("$derivedData/running")} && xcrun simctl terminate ${'$'}udid ${'$'}bundle
+                  # Leaves the app as Home does, for it to save what it has to.
+                  pkill -f ${shellQuote("[S]imulatorHost .*--data $derivedData/")} && sleep 3
                   pkill -f ${shellQuote("xcodebuild .*-derivedDataPath $derivedData")}
                   pkill -P ${'$'}${'$'} ) </dev/null >/dev/null 2>&1 &
                 watcher=${'$'}!
@@ -86,11 +103,13 @@ class IosAppRunner {
             runCatching {
                 proc.inputStream.bufferedReader().useLines { lines ->
                     for (line in lines) {
+                        own?.let { OwnSimulator.heard(line, it) }
                         onLine(workspace?.toLocalText(line) ?: line)
                     }
                 }
             }
             val code = runCatching { proc.waitFor() }.getOrDefault(-1)
+            own?.let(OwnSimulator::ended)
             if (process === proc) process = null
             onExit(code)
         }

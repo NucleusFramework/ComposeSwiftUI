@@ -55,7 +55,7 @@
 
     <actions>
         <action id="ComposeSwiftUI.RenderPreviews" class="dev.nucleusframework.composeswiftui.idea.RenderPreviewsAction"
-                text="Render Compose SwiftUI Previews" description="Render the previews of this file on the iOS simulator"
+                text="Render Compose SwiftUI Previews" description="Render the previews of this file with the SwiftUI of iOS or of the Mac"
                 icon="AllIcons.Actions.Refresh">
             <add-to-group group-id="CodeMenu" anchor="last"/>
             <keyboard-shortcut keymap="$default" first-keystroke="ctrl alt shift P"/>

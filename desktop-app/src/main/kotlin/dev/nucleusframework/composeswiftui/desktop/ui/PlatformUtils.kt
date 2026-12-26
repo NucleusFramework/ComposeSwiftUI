@@ -5,20 +5,17 @@ import androidx.compose.ui.graphics.toComposeImageBitmap
 import dev.nucleusframework.composeswiftui.desktop.core.DesktopLog
 import dev.nucleusframework.composeswiftui.desktop.core.HostOs
 import java.awt.image.BufferedImage
-import java.io.ByteArrayOutputStream
 import java.io.File
-import javax.imageio.ImageIO
 
 /**
  * Image conversion, clipboard, and native OS file dialogs without initializing AWT windows
  * (keeps Nucleus's Tao event loop completely AWT-free).
  */
 object PlatformUtils {
-    fun BufferedImage.toImageBitmap(): ImageBitmap {
-        val bytes = ByteArrayOutputStream()
-        ImageIO.write(this, "png", bytes)
-        return org.jetbrains.skia.Image.makeFromEncoded(bytes.toByteArray()).toComposeImageBitmap()
-    }
+    fun BufferedImage.toImageBitmap(): ImageBitmap = toComposeImageBitmap()
+
+    /** A picture of a screen, a JPEG: decoded once, by Skia. */
+    fun decodeFrame(jpeg: ByteArray): ImageBitmap = org.jetbrains.skia.Image.makeFromEncoded(jpeg).use { it.toComposeImageBitmap() }
 
     fun copyText(text: String): Boolean = runCatching {
         val command = when {

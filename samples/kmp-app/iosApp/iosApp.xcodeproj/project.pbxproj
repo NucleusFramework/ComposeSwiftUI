@@ -10,6 +10,9 @@
 		03346C3D10B81C7E89C8440A /* Args.swift in Sources */ = {isa = PBXBuildFile; fileRef = 52A9162FBC423C6E1219DFC0 /* Args.swift */; };
 		0BCE0353D92A7E27251A4941 /* GenDecoders3.swift in Sources */ = {isa = PBXBuildFile; fileRef = AFADC2B5E1375A1EF68B39DA /* GenDecoders3.swift */; };
 		10F64A9EB87F4345C0B21CF4 /* Handwritten.swift in Sources */ = {isa = PBXBuildFile; fileRef = 36383731CAECE4330150F7E2 /* Handwritten.swift */; };
+		FACFA22F8D9D9430825DFEFD /* IntegrationsRegistration.swift in Sources */ = {isa = PBXBuildFile; fileRef = C2348F379BA6B689F0D79104 /* IntegrationsRegistration.swift */; };
+		4DE184FE28379FD424DF849C /* FocusTokens.swift in Sources */ = {isa = PBXBuildFile; fileRef = B53DD83BFAE3D04401860BEE /* FocusTokens.swift */; };
+		E843447B1C69EE3385769503 /* Expressions.swift in Sources */ = {isa = PBXBuildFile; fileRef = FB4DDEFE63A96701C26664BE /* Expressions.swift */; };
 		21AB3B491D7F1897EEAFEBF8 /* GenModifiers0.swift in Sources */ = {isa = PBXBuildFile; fileRef = E62214446A931E287D2C5C3F /* GenModifiers0.swift */; };
 		27E9579F32EF243F0B197A44 /* KotlinModule.swift in Sources */ = {isa = PBXBuildFile; fileRef = EFC5F5DDDE53545B4B33D2A5 /* KotlinModule.swift */; };
 		2A5D78DA81F110F6F49C1392 /* GenModifiers7.swift in Sources */ = {isa = PBXBuildFile; fileRef = 3390F68E222CAB8EBE41ED74 /* GenModifiers7.swift */; };
@@ -43,6 +46,9 @@
 		1BE8394311ADAF4BC0A3255D /* SampleApp.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SampleApp.swift; sourceTree = "<group>"; };
 		3390F68E222CAB8EBE41ED74 /* GenModifiers7.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = GenModifiers7.swift; sourceTree = "<group>"; };
 		36383731CAECE4330150F7E2 /* Handwritten.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Handwritten.swift; sourceTree = "<group>"; };
+		C2348F379BA6B689F0D79104 /* IntegrationsRegistration.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = IntegrationsRegistration.swift; sourceTree = "<group>"; };
+		B53DD83BFAE3D04401860BEE /* FocusTokens.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FocusTokens.swift; sourceTree = "<group>"; };
+		FB4DDEFE63A96701C26664BE /* Expressions.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Expressions.swift; sourceTree = "<group>"; };
 		385A70F6192110CD19B0C779 /* GenModifiers2.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = GenModifiers2.swift; sourceTree = "<group>"; };
 		48C4EE2E95CEF5BB454A9107 /* GenModifiers4.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = GenModifiers4.swift; sourceTree = "<group>"; };
 		50E1977DA372940747763528 /* GenDecoders1.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = GenDecoders1.swift; sourceTree = "<group>"; };
@@ -134,6 +140,9 @@
 				8FBF537FE7FCA9FB5840325E /* ComposeSwiftUIPreviews.swift */,
 				56C6A2FFB790A722FB7483E0 /* Core.swift */,
 				36383731CAECE4330150F7E2 /* Handwritten.swift */,
+				C2348F379BA6B689F0D79104 /* IntegrationsRegistration.swift */,
+				B53DD83BFAE3D04401860BEE /* FocusTokens.swift */,
+				FB4DDEFE63A96701C26664BE /* Expressions.swift */,
 				925158699FD68A25A62EC10A /* Interactive.swift */,
 				EFC5F5DDDE53545B4B33D2A5 /* KotlinModule.swift */,
 				686260C240CD9512D9CB71A8 /* README.txt */,
@@ -257,6 +266,9 @@
 				B3FC7C9DEA0DB1395C5E0E52 /* GenSelfModifiers.swift in Sources */,
 				E6C13D1C556D7406AFCD9ECA /* GenViews.swift in Sources */,
 				10F64A9EB87F4345C0B21CF4 /* Handwritten.swift in Sources */,
+				FACFA22F8D9D9430825DFEFD /* IntegrationsRegistration.swift in Sources */,
+				4DE184FE28379FD424DF849C /* FocusTokens.swift in Sources */,
+				E843447B1C69EE3385769503 /* Expressions.swift in Sources */,
 				969A04FEB5DAFB89BFB8115E /* Interactive.swift in Sources */,
 				27E9579F32EF243F0B197A44 /* KotlinModule.swift in Sources */,
 				994A9E71457DEA41A9E0BFCE /* SampleApp.swift in Sources */,

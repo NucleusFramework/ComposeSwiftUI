@@ -91,6 +91,16 @@ import AppKit
             // sharedBackgroundVisibility does not exist on tvOS / watchOS
             if #available(iOS 26.0, macOS 26.0, *) {
                 let background = d_Visibility(a.expr(2)) ?? .automatic
+                #if canImport(SwiftUI, _version: 8.0)
+                // visibilityPriority: SDK 27, the OS 27 releases
+                if #available(iOS 27.0, macOS 27.0, *), let priority = d_ToolbarItemVisibilityPriority(a.expr(3)) {
+                    return AnyView(v.toolbar {
+                        ToolbarItem(placement: placement) { content }
+                            .sharedBackgroundVisibility(background)
+                            .visibilityPriority(priority)
+                    })
+                }
+                #endif
                 return AnyView(v.toolbar {
                     ToolbarItem(placement: placement) { content }.sharedBackgroundVisibility(background)
                 })
@@ -102,22 +112,29 @@ import AppKit
 }
 
 extension ComposeGenerated {
-    @MainActor private static let once: Void = setUp()
+    @MainActor private static var didSetUp = false
 
     /// Registers the renderers on first use (called by ComposeView; calling it yourself is optional).
     @MainActor public static func ensureSetUp() {
-        _ = once
+        setUp()
     }
 
-    /// Registers generated + hand-written renderers.
+    /// Registers generated + hand-written renderers, and the `os_log` logger of the Kotlin runtime. Runs once: what the
+    /// app registers or configures afterwards (its own renderers, logger) is kept.
     @MainActor public static func setUp() {
+        guard !didSetUp else { return }
+        didSetUp = true
+        ComposeSwiftUI.shared.logger = OSLogRuntimeLogger()
         registerAll()
         HandwrittenRenderers.register()
         ExtraRenderers.register()
         InteractiveRenderers.register()
         AdvancedRenderers.register()
         CompletionRenderers.register()
+        ExpressionRenderers.register()
+        FocusTokenRenderers.register()
         PlatformViewRenderers.register()
+        ComposeIntegrations.registerConfigured()
     }
 }
 
@@ -136,10 +153,21 @@ extension ComposeGenerated {
         case 7: return AdvancedValues.decode(e)
         case 8, 9, 10, 11, 12, 13, 14: return CompletionValues.decode(e)
         case 15: return OptionSetUnion.decode(e)
+        case 16: return ExpressionRenderers.decode(e)
+        case 17: return decodeTransaction(e)
         case 5: return KotlinPathShape(commands: Args(expr: e).list(0).compactMap { ($0 as? NSNumber)?.doubleValue })
         default: return ComposeRegistry.values[e.id]?(e)
         }
     }
+}
+
+@MainActor private func decodeTransaction(_ e: SExpr) -> Transaction {
+    let a = Args(expr: e)
+    var tx = a.isNil(0) ? Transaction() : (d_Transaction(a.expr(0)) ?? Transaction())
+    if a.bool(1) { tx.animation = d_Animation(a.expr(2)) }
+    if !a.isNil(3) { tx.disablesAnimations = a.bool(3) }
+    if !a.isNil(4) { tx.isContinuous = a.bool(4) }
+    return tx
 }
 
 
@@ -171,39 +199,81 @@ extension ComposeGenerated {
 }
 
 /// Shape built from Kotlin `PathBuilder` commands in unit coordinates.
-struct KotlinPathShape: Shape {
-    let commands: [Double]
+/// Conforms to `InsettableShape` and `Animatable` (interpolating numeric command coordinates natively in SwiftUI).
+struct KotlinPathShape: InsettableShape, Sendable {
+    private let opcodes: [Int]
+    var animatableData: KotlinAnimatableVector
+    private var insetAmount: CGFloat = 0
+
+    init(commands: [Double]) {
+        var ops: [Int] = []
+        var vals: [Double] = []
+        var i = 0
+        while i < commands.count {
+            let op = Int(commands[i])
+            let arity: Int
+            switch op {
+            case 0, 1: arity = 2
+            case 2, 5, 6: arity = 4
+            case 3, 7: arity = 6
+            case 4: arity = 0
+            case 8, 9: arity = 5
+            case 10: arity = 9
+            default: i = commands.count; continue
+            }
+            guard i + arity < commands.count else { break }
+            ops.append(op)
+            if arity > 0 { vals.append(contentsOf: commands[(i + 1)...(i + arity)]) }
+            i += 1 + arity
+        }
+        self.opcodes = ops
+        self.animatableData = KotlinAnimatableVector(vals)
+    }
+
+    func inset(by amount: CGFloat) -> KotlinPathShape {
+        var copy = self
+        copy.insetAmount += amount
+        return copy
+    }
 
     func path(in rect: CGRect) -> Path {
+        let r = rect.insetBy(dx: insetAmount, dy: insetAmount)
+        let w = max(0, r.width), h = max(0, r.height)
         var p = Path()
-        func pt(_ x: Double, _ y: Double) -> CGPoint { CGPoint(x: rect.minX + x * rect.width, y: rect.minY + y * rect.height) }
-        let side = min(rect.width, rect.height)
-        var i = 0
-        let c = commands
-        while i < c.count {
-            switch Int(c[i]) {
-            case 0: p.move(to: pt(c[i + 1], c[i + 2])); i += 3
-            case 1: p.addLine(to: pt(c[i + 1], c[i + 2])); i += 3
-            case 2: p.addQuadCurve(to: pt(c[i + 3], c[i + 4]), control: pt(c[i + 1], c[i + 2])); i += 5
-            case 3: p.addCurve(to: pt(c[i + 5], c[i + 6]), control1: pt(c[i + 1], c[i + 2]), control2: pt(c[i + 3], c[i + 4])); i += 7
-            case 4: p.closeSubpath(); i += 1
-            case 5: p.addEllipse(in: CGRect(origin: pt(c[i + 1], c[i + 2]), size: CGSize(width: c[i + 3] * rect.width, height: c[i + 4] * rect.height))); i += 5
-            case 6: p.addRect(CGRect(origin: pt(c[i + 1], c[i + 2]), size: CGSize(width: c[i + 3] * rect.width, height: c[i + 4] * rect.height))); i += 5
+        func pt(_ x: Double, _ y: Double) -> CGPoint { CGPoint(x: r.minX + x * w, y: r.minY + y * h) }
+        let side = min(w, h)
+        let c = animatableData.values
+        var v = 0
+        for op in opcodes {
+            switch op {
+            case 0: guard v + 1 < c.count else { return p }; p.move(to: pt(c[v], c[v + 1])); v += 2
+            case 1: guard v + 1 < c.count else { return p }; p.addLine(to: pt(c[v], c[v + 1])); v += 2
+            case 2: guard v + 3 < c.count else { return p }; p.addQuadCurve(to: pt(c[v + 2], c[v + 3]), control: pt(c[v], c[v + 1])); v += 4
+            case 3: guard v + 5 < c.count else { return p }; p.addCurve(to: pt(c[v + 4], c[v + 5]), control1: pt(c[v], c[v + 1]), control2: pt(c[v + 2], c[v + 3])); v += 6
+            case 4: p.closeSubpath()
+            case 5: guard v + 3 < c.count else { return p }; p.addEllipse(in: CGRect(origin: pt(c[v], c[v + 1]), size: CGSize(width: max(0, c[v + 2] * w), height: max(0, c[v + 3] * h)))); v += 4
+            case 6: guard v + 3 < c.count else { return p }; p.addRect(CGRect(origin: pt(c[v], c[v + 1]), size: CGSize(width: max(0, c[v + 2] * w), height: max(0, c[v + 3] * h)))); v += 4
             case 7:
-                p.addArc(center: pt(c[i + 1], c[i + 2]), radius: c[i + 3] * side, startAngle: .degrees(c[i + 4]),
-                         endAngle: .degrees(c[i + 5]), clockwise: c[i + 6] != 0)
-                i += 7
+                guard v + 5 < c.count else { return p }
+                p.addArc(center: pt(c[v], c[v + 1]), radius: max(0, c[v + 2] * side), startAngle: .degrees(c[v + 3]),
+                         endAngle: .degrees(c[v + 4]), clockwise: c[v + 5] >= 0.5)
+                v += 6
             case 8:
-                p.addRelativeArc(center: pt(c[i + 1], c[i + 2]), radius: c[i + 3] * side, startAngle: .degrees(c[i + 4]), delta: .degrees(c[i + 5]))
-                i += 6
-            case 9: p.addArc(tangent1End: pt(c[i + 1], c[i + 2]), tangent2End: pt(c[i + 3], c[i + 4]), radius: c[i + 5] * side); i += 6
+                guard v + 4 < c.count else { return p }
+                p.addRelativeArc(center: pt(c[v], c[v + 1]), radius: max(0, c[v + 2] * side), startAngle: .degrees(c[v + 3]), delta: .degrees(c[v + 4]))
+                v += 5
+            case 9:
+                guard v + 4 < c.count else { return p }
+                p.addArc(tangent1End: pt(c[v], c[v + 1]), tangent2End: pt(c[v + 2], c[v + 3]), radius: max(0, c[v + 4] * side))
+                v += 5
             case 10:
-                let r = CGRect(origin: pt(c[i + 1], c[i + 2]), size: CGSize(width: c[i + 3] * rect.width, height: c[i + 4] * rect.height))
-                let radii = RectangleCornerRadii(topLeading: c[i + 5] * side, bottomLeading: c[i + 6] * side,
-                                                 bottomTrailing: c[i + 7] * side, topTrailing: c[i + 8] * side)
-                p.addRoundedRect(in: r, cornerRadii: radii, style: c[i + 9] == 0 ? .circular : .continuous)
-                i += 10
-            default: i = c.count
+                guard v + 8 < c.count else { return p }
+                let rr = CGRect(origin: pt(c[v], c[v + 1]), size: CGSize(width: max(0, c[v + 2] * w), height: max(0, c[v + 3] * h)))
+                let radii = RectangleCornerRadii(topLeading: max(0, c[v + 4] * side), bottomLeading: max(0, c[v + 5] * side),
+                                                 bottomTrailing: max(0, c[v + 6] * side), topTrailing: max(0, c[v + 7] * side))
+                p.addRoundedRect(in: rr, cornerRadii: radii, style: c[v + 8] < 0.5 ? .circular : .continuous)
+                v += 9
+            default: return p
             }
         }
         return p
@@ -311,8 +381,12 @@ struct FocusBridge: ViewModifier {
     }
 }
 
-struct EnvironmentReporter: View {
-    let m: NodeModel
+/// Reports the SwiftUI environment to Kotlin: on appear, on change, and (`first`) synchronously from the first `body`.
+struct EnvironmentReporter<Content: View>: View {
+    let content: Content
+    let report: ([Any]) -> Void
+    var first: (([Any]) -> Void)? = nil
+    @Environment(\.displayScale) private var displayScale
     @Environment(\.colorScheme) private var colorScheme
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
     #if os(iOS)
@@ -359,7 +433,7 @@ struct EnvironmentReporter: View {
                 reduceMotion ? "1" : "0", reduceTransparency ? "1" : "0", differentiateWithoutColor ? "1" : "0",
                 invertColors ? "1" : "0", voiceOverEnabled ? "1" : "0", legibilityWeight == .bold ? "1" : "0",
                 isSearching ? "1" : "0", colorSchemeContrast == .increased ? "1" : "0", multipleWindows ? "1" : "0",
-                refresh == nil ? "0" : "1", renameAvailable ? "1" : "0"]
+                refresh == nil ? "0" : "1", renameAvailable ? "1" : "0", String(Double(displayScale))]
     }
 
     private var multipleWindows: Bool {
@@ -409,19 +483,19 @@ struct EnvironmentReporter: View {
 
     var body: some View {
         let s = snapshot
-        return ChildrenView(m)
-            .onAppear { report(s) }
-            .onChange(of: s) { _, value in report(value) }
+        if let first { first(values(s)) }
+        return content
+            .onAppear { report(values(s)) }
+            .onChange(of: s) { _, value in report(values(value)) }
     }
 
-    private func report(_ s: [String]) {
+    private func values(_ s: [String]) -> [Any] {
         let dismiss = self.dismiss
-        let values: [Any] = [s[0] as NSString, s[1] as NSString, s[2].isEmpty ? NSNull() : s[2] as NSString,
-                             s[3].isEmpty ? NSNull() : s[3] as NSString, s[4] as NSString, s[5] as NSString,
-                             KotlinBoolean(value: s[6] == "1"), KotlinBoolean(value: s[7] == "1"),
-                             ClosureAction { dismiss() }, s[8] as NSString] + s[9...].map { KotlinBoolean(value: $0 == "1") }
-            + [actions as NSArray]
-        m.args.callback(0, box: { (v: [Any]) -> Any? in v as NSArray })(values)
+        return [s[0] as NSString, s[1] as NSString, s[2].isEmpty ? NSNull() : s[2] as NSString,
+                s[3].isEmpty ? NSNull() : s[3] as NSString, s[4] as NSString, s[5] as NSString,
+                KotlinBoolean(value: s[6] == "1"), KotlinBoolean(value: s[7] == "1"),
+                ClosureAction { dismiss() }, s[8] as NSString] + s[9..<20].map { KotlinBoolean(value: $0 == "1") }
+            + [actions as NSArray, KotlinDouble(value: Double(s[20]) ?? 2)]
     }
 }
 
@@ -494,7 +568,10 @@ struct KotlinLayout: Layout {
                     }
             }, m, 0)
         }
-        ComposeRegistry.views[100_003] = { m in ModChain.apply(EnvironmentReporter(m: m), m, 0) }
+        ComposeRegistry.views[100_003] = { m in
+            let report = m.args.callback(0, box: { (v: [Any]) -> Any? in v as NSArray })
+            return ModChain.apply(EnvironmentReporter(content: ChildrenView(m), report: report), m, 0)
+        }
         ComposeRegistry.views[100_066] = { m in ModChain.apply(ScaledMetricReporter(m: m), m, 0) }
         ComposeRegistry.views[100_004] = { m in ModChain.apply(NamespaceScopeView(m: m, id: Int64(m.args.int(0))), m, 0) }
         ComposeRegistry.views[100_005] = { m in
@@ -504,7 +581,7 @@ struct KotlinLayout: Layout {
         ComposeRegistry.views[100_006] = { m in
             let a = m.args
             guard let factory = ComposeRegistry.nativeViews[a.string(0)] else {
-                return AnyView(Text("No native view '\(a.string(0))'").foregroundStyle(.red))
+                return ComposeRegistry.unsupported("No native view '\(a.string(0))'")
             }
             return ModChain.apply(factory(a), m, 0)
         }
@@ -549,6 +626,14 @@ struct KotlinLayout: Layout {
             return a.bool(0) ? AnyView(v.simultaneousGesture(gesture)) : AnyView(v.gesture(gesture))
         }
         #endif
+        #if os(iOS)
+        ComposeRegistry.modifiers[100_122] = { v, a, _ in
+            guard #available(iOS 18.0, *) else { return AnyView(v) }
+            let moved = a.callback(2, box: { (t: CGSize) -> Any? in [KotlinDouble(value: Double(t.width)), KotlinDouble(value: Double(t.height))] as NSArray })
+            return AnyView(v.gesture(LongPressDrag(duration: a.double(0), began: a.action(1), changed: moved,
+                                                   ended: a.callback(3, box: KBox.bool))))
+        }
+        #endif
         ComposeRegistry.modifiers[100_005] = { v, a, _ in
             let tapped = a.callback(1, box: { (p: CGPoint) -> Any? in [KotlinDouble(value: Double(p.x)), KotlinDouble(value: Double(p.y))] as NSArray })
             return AnyView(v.gesture(SpatialTapGesture(count: a.int(0)).onEnded { tapped($0.location) }))
@@ -566,6 +651,21 @@ struct KotlinLayout: Layout {
         ComposeRegistry.modifiers[100_008] = { v, a, _ in
             AnyView(v.modifier(TransitionSourceModifier(id: KHashable(a.raw(0) as? NSObject ?? NSNull()), namespace: Int64(a.int(1)), zoom: true)))
         }
+        ComposeRegistry.modifiers[100_121] = { v, a, _ in
+            let setAnimation = a.bool(0)
+            let animation = setAnimation ? d_Animation(a.expr(1)) : nil
+            let disables: Bool? = a.isNil(2) ? nil : a.bool(2)
+            let continuous: Bool? = a.isNil(3) ? nil : a.bool(3)
+            let apply: (inout Transaction) -> Void = { tx in
+                if setAnimation { tx.animation = animation }
+                if let disables { tx.disablesAnimations = disables }
+                if let continuous { tx.isContinuous = continuous }
+            }
+            if a.bool(4) {
+                return AnyView(v.transaction(value: a.hashable(5), apply))
+            }
+            return AnyView(v.transaction(apply))
+        }
 
         SwiftUIBridge.shared.animationCompletionRunner = { expr, block, completion in
             withAnimation(d_Animation(expr), completionCriteria: .logicallyComplete) {
@@ -578,6 +678,13 @@ struct KotlinLayout: Layout {
         }
         SwiftUIBridge.shared.animationRunner = { expr, block in
             withAnimation(d_Animation(expr)) {
+                _ = block()
+                ComposeSwiftUIHostKt.flushCompose()
+            }
+        }
+        SwiftUIBridge.shared.transactionRunner = { expr, block in
+            let tx = d_Transaction(expr) ?? Transaction()
+            SwiftUI.withTransaction(tx) {
                 _ = block()
                 ComposeSwiftUIHostKt.flushCompose()
             }
@@ -812,7 +919,9 @@ private struct EmbeddedNSView: NSViewRepresentable {
             let flags = a.int(b + 6)
             let weight = d_Font_Weight(a.expr(b + 4)), design = d_Font_Design(a.expr(b + 5))
             // A run with its own font gets weight and italic on that Font: Text.fontWeight drops a later .italic()
-            if var font = d_Font(a.expr(b + 2)) ?? (a.isNil(b + 3) ? nil : .system(size: a.cgFloat(b + 3), design: design)) {
+            if let weight, let font = weightedCustom(a.expr(b + 2), weight: weight, italic: flags & 1 != 0) {
+                t = t.font(font)
+            } else if var font = d_Font(a.expr(b + 2)) ?? (a.isNil(b + 3) ? nil : .system(size: a.cgFloat(b + 3), design: design)) {
                 if let weight { font = font.weight(weight) }
                 if flags & 1 != 0 { font = font.italic() }
                 t = t.font(font)
@@ -835,6 +944,36 @@ private struct EmbeddedNSView: NSViewRepresentable {
         }
         return result
     }
+
+    /// A custom font's weight (and italic) through UIKit, nil to leave it to SwiftUI: `Font.weight` moves no variable
+    /// font's `wght` axis, so a run asked bold in one stayed regular.
+    private static func weightedCustom(_ e: SExpr?, weight: Font.Weight, italic: Bool) -> Font? {
+        #if canImport(UIKit)
+        guard let e, (1583...1585).contains(e.id) else { return nil }
+        let a = Args(expr: e)
+        let size = a.cgFloat(1)
+        guard let base = UIFont(name: a.string(0), size: size) else { return nil }
+        let axes = (CTFontCopyVariationAxes(base as CTFont) as? [[String: Any]]) ?? []
+        guard let axis = axes.first(where: { ($0[kCTFontVariationAxisIdentifierKey as String] as? Int) == wghtTag }) else { return nil }
+        let low = (axis[kCTFontVariationAxisMinimumValueKey as String] as? CGFloat) ?? 100
+        let high = (axis[kCTFontVariationAxisMaximumValueKey as String] as? CGFloat) ?? 900
+        let value = min(max(cssWeights[weight] ?? 400, low), high)
+        var descriptor = base.fontDescriptor.addingAttributes([
+            UIFontDescriptor.AttributeName(rawValue: kCTFontVariationAttribute as String): [wghtTag: value],
+        ])
+        if italic, let slanted = descriptor.withSymbolicTraits(descriptor.symbolicTraits.union(.traitItalic)) { descriptor = slanted }
+        // Scaled with Dynamic Type as Font.custom(_:size:) is, relative to the body
+        return Font(UIFontMetrics(forTextStyle: .body).scaledFont(for: UIFont(descriptor: descriptor, size: size)))
+        #else
+        return nil
+        #endif
+    }
+
+    // The `wght` variation axis' tag
+    private static let wghtTag = 0x7767_6874
+    private static let cssWeights: [Font.Weight: CGFloat] = [
+        .ultraLight: 100, .thin: 200, .light: 300, .regular: 400, .medium: 500, .semibold: 600, .bold: 700, .heavy: 800, .black: 900,
+    ]
 
     /// The run's characters, as an `AttributedString` when it has a highlight or a link (`Text` modifiers can't set them).
     private static func plain(_ a: Args, _ b: Int) -> Text {
@@ -897,20 +1036,54 @@ struct LazyForEachContent: View {
             let move = a.isNil(3) ? nil : a.callback(3, box: { (x: (IndexSet, Int)) -> Any? in
                 [x.0.map { KotlinInt(value: Int32($0)) } as NSArray, KotlinInt(value: Int32(x.1))] as NSArray
             })
-            ForEach(Self.ids(items), id: \.self) { LazyItemView(items: items, id: $0) }
-                .onDelete(perform: delete)
-                .onMove(perform: move.map { f in { f(($0, $1)) } })
+            if a.bool(4) {
+                // The rows a `reorderContainer` around them moves: keyed by a concrete type, its items' id type
+                // (SwiftUI reorders nothing whose ids are `AnyHashable`)
+                Self.reorderable(
+                    ForEach(Self.entries(items), id: \.reorderKey) { LazyItemView(items: items, id: $0.id) }
+                        .onDelete(perform: delete)
+                        .onMove(perform: move.map { f in { f(($0, $1)) } })
+                )
+            } else {
+                ForEach(Self.entries(items), id: \.key) { LazyItemView(items: items, id: $0.id) }
+                    .onDelete(perform: delete)
+                    .onMove(perform: move.map { f in { f(($0, $1)) } })
+            }
         }
     }
 
-    /// Copies the Kotlin ids into a Swift array (one call per element, no boxing).
-    private static func ids(_ items: LazyItems) -> [Int64] {
-        let source = items.ids
-        let count = Int(source.size)
-        return [Int64](unsafeUninitializedCapacity: count) { buffer, initialized in
-            for i in 0..<count { buffer[i] = source.get(index: Int32(i)) }
-            initialized = count
+    @ViewBuilder
+    private static func reorderable(_ rows: some DynamicViewContent) -> some View {
+        #if (os(iOS) || os(macOS) || os(watchOS) || os(visionOS)) && canImport(SwiftUI, _version: 8.0)
+        if #available(iOS 27.0, macOS 27.0, watchOS 27.0, visionOS 27.0, *) {
+            rows.reorderable()
+        } else {
+            rows
         }
+        #else
+        rows
+        #endif
+    }
+
+    /// A row: its key, SwiftUI's identity (what `scrollPosition` and `scrollTo` name), and its Kotlin id.
+    private struct Entry {
+        let reorderKey: KHashable
+        let id: Int64
+        var key: AnyHashable { AnyHashable(reorderKey) }
+    }
+
+    /// Pairs the Kotlin keys with their ids, in order.
+    private static func entries(_ items: LazyItems) -> [Entry] {
+        let source = items.ids
+        let keys = items.keyList
+        let count = Int(source.size)
+        var entries = [Entry]()
+        entries.reserveCapacity(count)
+        for i in 0..<count {
+            let key = keys[i] as? NSObject ?? NSNull()
+            entries.append(Entry(reorderKey: KHashable(key), id: source.get(index: Int32(i))))
+        }
+        return entries
     }
 }
 
@@ -933,6 +1106,8 @@ struct LazyItemView: View {
 
 @MainActor final class LazyRow {
     private var root: SNode?
+    // A release waiting to run: cancelled when the row shows again before it does
+    private var pendingRelease: DispatchWorkItem?
 
     func model(_ items: LazyItems, _ id: Int64) -> NodeModel {
         _ = ensure(items, id)
@@ -941,14 +1116,74 @@ struct LazyItemView: View {
 
     /// Composes the row if it isn't; returns true when it had to.
     func ensure(_ items: LazyItems, _ id: Int64) -> Bool {
+        pendingRelease?.cancel()
+        pendingRelease = nil
         guard root == nil else { return false }
         root = items.compose(id: id)
         return true
     }
 
+    /// Disposes the row a moment after it disappears, unless it shows again meanwhile. A row at the edge of the
+    /// visible area can disappear and appear on each layout pass: disposed and composed again at once, its new
+    /// content asked for another pass, which made it disappear again, without end.
     func release(_ items: LazyItems) {
-        guard let root else { return }
-        items.dispose(root: root)
-        self.root = nil
+        guard root != nil, pendingRelease == nil else { return }
+        // Holds the row: one whose view went away meanwhile is still disposed
+        let work = DispatchWorkItem { [self] in
+            pendingRelease = nil
+            guard let root else { return }
+            items.dispose(root: root)
+            self.root = nil
+        }
+        pendingRelease = work
+        DispatchQueue.main.asyncAfter(deadline: .now() + Self.releaseDelay, execute: work)
+    }
+
+    private static let releaseDelay: DispatchTimeInterval = .milliseconds(500)
+}
+
+#if os(iOS)
+/// `Modifier.longPressDrag`: a `UILongPressGestureRecognizer`, which fails when the finger moves before its duration
+/// (so an enclosing scroll view scrolls) and once recognized follows the finger until it's lifted.
+@available(iOS 18.0, *)
+private struct LongPressDrag: UIGestureRecognizerRepresentable {
+    let duration: Double
+    let began: () -> Void
+    let changed: (CGSize) -> Void
+    let ended: (Bool) -> Void
+
+    final class Coordinator {
+        var start: CGPoint = .zero
+    }
+
+    func makeCoordinator(converter: CoordinateSpaceConverter) -> Coordinator { Coordinator() }
+
+    func makeUIGestureRecognizer(context: Context) -> UILongPressGestureRecognizer {
+        let recognizer = UILongPressGestureRecognizer()
+        recognizer.minimumPressDuration = duration
+        return recognizer
+    }
+
+    func updateUIGestureRecognizer(_ recognizer: UILongPressGestureRecognizer, context: Context) {
+        recognizer.minimumPressDuration = duration
+    }
+
+    func handleUIGestureRecognizerAction(_ recognizer: UILongPressGestureRecognizer, context: Context) {
+        let point = context.converter.location(in: .global)
+        switch recognizer.state {
+        case .began:
+            context.coordinator.start = point
+            began()
+        case .changed:
+            let start = context.coordinator.start
+            changed(CGSize(width: point.x - start.x, height: point.y - start.y))
+        case .ended:
+            ended(true)
+        case .cancelled, .failed:
+            ended(false)
+        default:
+            break
+        }
     }
 }
+#endif

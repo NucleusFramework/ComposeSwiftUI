@@ -1,5 +1,5 @@
-// Host app run by the `renderComposeSwiftUIPreviews` Gradle task, on the iOS simulator or on the Mac. It stays running
-// between renders: it watches a request file (written by the task, or by the IDE for live literal edits), renders a
+// Host app run by the `renderComposeSwiftUIPreviews` Gradle task as a process of the Mac, an app of iOS in the
+// plugin's simulator or one of the Mac. It stays running between renders, half an hour at most without one: it watches a request file (written by the task, or by the IDE for live literal edits), renders a
 // batch of previews at once, each in its own window, and writes `<output>/<key>.png` as soon as a preview stops
 // changing, with `<key>.layout.json` (the frame and source of every view, for the IDE's click-to-code). The task
 // relaunches it when the app changes. Interactive requests run a live preview streamed to the IDE
@@ -51,6 +51,8 @@ struct PreviewRequest: Decodable {
     let jobs: [PreviewJob]
     let batchSize: Int
     let settleMilliseconds: Int
+    /// Several hosts share this request: a folder where each preview is the host's that first makes a file of its name.
+    let claims: String?
     let interactive: Bool
     /// Interactive mode in the IDE: the port the live preview streams on.
     let port: Int?
@@ -84,7 +86,14 @@ protocol PreviewSurface: AnyObject {
     var pointerAvailable: Bool { get }
     /// Resizes a `sizeThatFits` preview to its content.
     func fitContent()
-    func snapshot(scale: CGFloat, afterScreenUpdates: Bool) -> CGImage?
+    /// Gives the image of a live preview if it changed since the last call, or in any case with [force]. On any thread.
+    func follow(scale: CGFloat, force: Bool, _ then: @escaping @Sendable (CGImage?) -> Void)
+    /// Looks at the preview again, small, and gives what the looks finished so far found.
+    func look() -> PreviewLooks
+    /// What the preview is drawn from.
+    var layer: CALayer? { get }
+    /// The final image, given on another thread. The preview stays as it is until then.
+    func image(_ then: @escaping @Sendable (CGImage?) -> Void)
     func close()
     /// A press, drag or release at [point] (points from the top left).
     func pointer(_ phase: PointerPhase, at point: CGPoint)
@@ -93,6 +102,63 @@ protocol PreviewSurface: AnyObject {
     /// Typing into the focused field.
     func type(_ text: String)
     func deleteBackward()
+}
+
+/// Whether the only things that move are animations without an end (a spinner): waiting longer brings nothing.
+@MainActor
+struct EndlessMotion {
+    private var last: Int?
+    private var endless = false, ending = false
+
+    nonisolated init() {}
+
+    /// Whether [layer] and what it holds are as they were at the last call, apart from animations that repeat for ever.
+    mutating func isAlone(in layer: CALayer?) -> Bool {
+        guard let layer else { return false }
+        (endless, ending) = (false, false)
+        var hasher = Hasher()
+        visit(layer, &hasher)
+        let now = hasher.finalize()
+        defer { last = now }
+        return now == last && endless && !ending
+    }
+
+    private mutating func visit(_ layer: CALayer, _ hasher: inout Hasher) {
+        for key in layer.animationKeys() ?? [] {
+            guard let animation = layer.animation(forKey: key) else { continue }
+            if Self.isEndless(animation) { endless = true } else if !Self.isOver(animation, in: layer) { ending = true }
+        }
+        let bounds = layer.bounds, position = layer.position, transform = layer.transform
+        for value in [bounds.minX, bounds.minY, bounds.width, bounds.height, position.x, position.y, transform.m11, transform.m12, transform.m21, transform.m22, transform.m41, transform.m42] {
+            hasher.combine(value)
+        }
+        hasher.combine(ObjectIdentifier(layer))
+        hasher.combine(layer.opacity)
+        hasher.combine(layer.isHidden)
+        hasher.combine((layer.contents as AnyObject?).map(ObjectIdentifier.init))
+        for child in layer.sublayers ?? [] { visit(child, &hasher) }
+    }
+
+    private static func isEndless(_ animation: CAAnimation) -> Bool {
+        // `.infinity`, and the large numbers used in its place.
+        if animation.repeatCount > 10_000 || animation.repeatDuration > 10_000 { return true }
+        return (animation as? CAAnimationGroup)?.animations?.contains(where: isEndless) ?? false
+    }
+
+    /// One kept on its layer once it has ended, or that isn't a motion.
+    private static func isOver(_ animation: CAAnimation, in layer: CALayer) -> Bool {
+        // Without an end in one go: a layer tied to another (`CAMatchMoveAnimation`), as in Liquid Glass. It moves nothing by itself.
+        if animation.duration > 10_000 { return true }
+        guard animation.beginTime > 0, animation.speed > 0 else { return false }
+        let once = animation.duration * (animation.autoreverses ? 2 : 1)
+        let length = animation.repeatDuration > 0 ? animation.repeatDuration : once * Double(max(animation.repeatCount, 1))
+        return layer.convertTime(CACurrentMediaTime(), from: nil) > animation.beginTime + length / Double(animation.speed)
+    }
+}
+
+struct PreviewLooks {
+    /// How many looks there were, how many of the last ones saw the same image as the one before, and how many saw it change.
+    var count, same, changes: Int
 }
 
 enum PointerPhase { case began, moved, ended }
@@ -118,6 +184,8 @@ enum Host {
     static let environment = ProcessInfo.processInfo.environment
     static let requestPath = environment["COMPOSE_SWIFTUI_PREVIEW_REQUEST"] ?? ""
     static let statePath = environment["COMPOSE_SWIFTUI_PREVIEW_STATE"]
+    /// How long the host stays without a request.
+    static let idleSeconds = environment["COMPOSE_SWIFTUI_PREVIEW_IDLE"].flatMap(Double.init) ?? 30 * 60
 
     static func readRequest() -> PreviewRequest? {
         FileManager.default.contents(atPath: requestPath).flatMap { try? JSONDecoder().decode(PreviewRequest.self, from: $0) }
@@ -135,7 +203,7 @@ enum Host {
     /// Serves requests until the app is terminated: each new `seq` is rendered, its output in its response file.
     @MainActor
     static func serve() async {
-        // Only the foreground app of a simulator renders: the state tells the caller to activate the host again.
+        // Only a foreground app renders: the state tells the caller when the host isn't.
         func writeState(active: Bool) {
             guard let statePath else { return }
             try? "{\"pid\": \(getpid()), \"active\": \(active)}".write(toFile: statePath, atomically: true, encoding: .utf8)
@@ -143,9 +211,18 @@ enum Host {
         writeState(active: true)
         PreviewHostPlatform.observeActivity(writeState)
         var last: Int64 = -1
+        var lastUse = Date()
+        let changes = folderChanges(of: requestPath)
         while true {
+            if InteractiveSession.current != nil { lastUse = Date() }
+            // Nobody can reach a host whose state is gone (a `clean`), and one nobody uses holds memory for nothing.
+            if let statePath, !FileManager.default.fileExists(atPath: statePath) || Date().timeIntervalSince(lastUse) > idleSeconds {
+                try? FileManager.default.removeItem(atPath: statePath)
+                exit(0)
+            }
             if let request = readRequest(), request.seq != last {
                 last = request.seq
+                defer { lastUse = Date() }
                 // Kotlin's uncaught exception message goes to stderr: into the response too.
                 freopen(request.response, "w", stdout)
                 setvbuf(stdout, nil, _IOLBF, 0)
@@ -159,8 +236,15 @@ enum Host {
                 print("CSUI-END")
                 fflush(stdout)
             }
-            try? await Task.sleep(for: .milliseconds(25))
+            // A request is seen at once, and nothing runs until there is one.
+            await changes.next(within: 1)
         }
+    }
+
+    /// The changes of the folder of the file at [path], which is replaced as a whole each time.
+    @MainActor
+    private static func folderChanges(of path: String) -> FolderChanges {
+        FolderChanges((path as NSString).deletingLastPathComponent)
     }
 
     /// Expands parameterized previews into one unit per value of their provider.
@@ -188,6 +272,41 @@ enum Host {
                 PreviewUnit(job: job, index: i, key: "\(job.key)#\(i)", title: "\(job.title) (\(i + 1) of \(count))")
             }
         }
+    }
+}
+
+/// Waits for files to come or go in a folder.
+@MainActor
+private final class FolderChanges {
+    private var source: DispatchSourceFileSystemObject?
+    private var changed = false
+    private var waiting: CheckedContinuation<Void, Never>?
+
+    init(_ folder: String) {
+        let file = open(folder, O_EVTONLY)
+        guard file >= 0 else { return }
+        let source = DispatchSource.makeFileSystemObjectSource(fileDescriptor: file, eventMask: .write, queue: .main)
+        source.setEventHandler { [weak self] in MainActor.assumeIsolated { self?.wake() } }
+        source.setCancelHandler { Darwin.close(file) }
+        source.resume()
+        self.source = source
+    }
+
+    private func wake() {
+        changed = true
+        waiting?.resume()
+        waiting = nil
+    }
+
+    /// Returns at the next change, at once if there was one since the last call, or after [seconds].
+    func next(within seconds: Double) async {
+        if !changed {
+            let timeout = DispatchWorkItem { [weak self] in MainActor.assumeIsolated { self?.wake() } }
+            DispatchQueue.main.asyncAfter(deadline: .now() + (source == nil ? 0.025 : seconds), execute: timeout)
+            await withCheckedContinuation { waiting = $0 }
+            timeout.cancel()
+        }
+        changed = false
     }
 }
 
@@ -283,23 +402,40 @@ enum PreviewLayoutCapture {
     }
 }
 
-/// Renders the request in batches: every preview of a batch is composed at once in its own window, and each one is
-/// snapshotted as soon as two consecutive frames are identical (or at the settle limit, for endless animations).
+/// Renders the request: `batchSize` previews at once, each composed in its own window and drawn as soon as nothing has
+/// changed for a while, but for animations without an end, or at the settle limit. The images are read off the main thread. The next
+/// preview then takes its place: a slow one doesn't hold the others back. The images are encoded and written on other
+/// threads, while the main one goes on. What several hosts are asked for at once goes to the first that is free.
 @MainActor
 private final class BatchRenderer {
+    private static let interval = 0.016
+    /// How long a preview stays the same before it is done.
+    private static let quiet = 0.2
+    /// The same, for what surrounds an animation without an end.
+    private static let quietAround = 0.4
+    private static let longestTurn = 0.05
+
     private let request: PreviewRequest
+    private let output: URL
+    private var slots: [Slot] = []
 
     init(request: PreviewRequest) {
         self.request = request
+        output = URL(fileURLWithPath: request.output)
     }
 
     private final class Slot {
         let unit: PreviewUnit
         let surface: PreviewSurface
         let host: ComposeSwiftUIHost
-        let start = Date()
-        var previous: Data?
-        var done = false
+        /// How long the app has had for this preview: a turn that takes long, busy with others, counts for [longestTurn].
+        var elapsed = 0.0
+        /// How long each look has seen the same.
+        var same = 0.0
+        var motion = EndlessMotion()
+        /// How long nothing but animations without an end has moved.
+        var alone = 0.0
+        var finishing = false
 
         init(unit: PreviewUnit, surface: PreviewSurface, host: ComposeSwiftUIHost) {
             self.unit = unit
@@ -309,65 +445,86 @@ private final class BatchRenderer {
     }
 
     func run() async {
-        let units = Host.units(request.jobs)
-        var start = 0
-        while start < units.count {
-            let batch = Array(units[start..<min(start + max(request.batchSize, 1), units.count)])
-            await render(batch)
-            start += batch.count
-        }
-    }
-
-    private func render(_ batch: [PreviewUnit]) async {
-        let slots = batch.map { unit -> Slot in
-            print("CSUI-BEGIN \(unit.key)")
-            fflush(stdout)
-            let host = unit.makeHost()
-            return Slot(unit: unit, surface: PreviewHostPlatform.makeSurface(unit: unit, host: host, interactive: false), host: host)
-        }
-
+        var waiting = Host.units(request.jobs)[...]
         let limit = Double(request.settleMilliseconds) / 1000
-        while slots.contains(where: { !$0.done }) {
-            try? await Task.sleep(for: .milliseconds(100))
-            for slot in slots where !slot.done {
-                slot.surface.fitContent()
-                let elapsed = Date().timeIntervalSince(slot.start)
-                let probe = slot.surface.snapshot(scale: 0.25, afterScreenUpdates: true).flatMap(ImageEncoding.png)
-                let stable = probe != nil && probe == slot.previous && elapsed >= 0.2
-                slot.previous = probe
-                if stable || elapsed >= limit { finish(slot, elapsed: elapsed) }
+        var last = Date()
+        while !waiting.isEmpty || !slots.isEmpty {
+            // One at a time: the ones on their way are looked at in between.
+            if slots.count < max(request.batchSize, 1) {
+                while let unit = waiting.popFirst() {
+                    guard claim(unit) else { continue }
+                    compose(unit)
+                    break
+                }
             }
+            let now = Date(), turn = min(now.timeIntervalSince(last), Self.longestTurn)
+            last = now
+            for slot in slots where !slot.finishing {
+                slot.surface.fitContent()
+                let looks = slot.surface.look()
+                slot.elapsed += turn
+                slot.same = looks.same == 0 ? 0 : slot.same + turn
+                slot.alone = looks.changes > 1 && slot.motion.isAlone(in: slot.surface.layer) ? slot.alone + turn : 0
+                if (looks.same >= 2 && slot.same >= Self.quiet) || slot.alone >= Self.quietAround || slot.elapsed >= limit { finish(slot) }
+            }
+            try? await Task.sleep(for: .seconds(Self.interval))
         }
-        for slot in slots { slot.surface.close() }
     }
 
-    private func finish(_ slot: Slot, elapsed: TimeInterval) {
-        slot.done = true
-        let output = URL(fileURLWithPath: request.output)
-        let file = output.appendingPathComponent("\(slot.unit.key).png")
-        let surface = slot.surface
-        do {
-            guard let image = surface.snapshot(scale: surface.scale, afterScreenUpdates: true), let png = ImageEncoding.png(image) else {
-                throw CocoaError(.fileWriteUnknown)
-            }
-            try png.write(to: file)
-            let layout = PreviewLayoutCapture.capture(host: slot.host, bounds: surface.bounds)
-            try JSONSerialization.data(withJSONObject: layout).write(to: output.appendingPathComponent("\(slot.unit.key).layout.json"))
-        } catch {
-            print("CSUI-ERROR \(slot.unit.key) \(error)")
-        }
+    private func claim(_ unit: PreviewUnit) -> Bool {
+        guard let claims = request.claims else { return true }
+        let file = open(claims + "/" + unit.key, O_CREAT | O_EXCL | O_WRONLY, 0o644)
+        // Neither the ones taken, nor any of a request that ended before this host was up: its folder is gone.
+        guard file >= 0 else { return errno != EEXIST && errno != ENOENT }
+        Darwin.close(file)
+        return true
+    }
+
+    private func compose(_ unit: PreviewUnit) {
+        print("CSUI-BEGIN \(unit.key)")
+        fflush(stdout)
+        let host = unit.makeHost()
+        slots.append(Slot(unit: unit, surface: PreviewHostPlatform.makeSurface(unit: unit, host: host, interactive: false), host: host))
+    }
+
+    private func finish(_ slot: Slot) {
+        slot.finishing = true
+        // The composition threw: nothing is drawn, an empty image would pass for the preview.
+        if let failure = slot.host.failure { return end(slot, error: failure) }
+        let surface = slot.surface, key = slot.unit.key
+        let file = output.appendingPathComponent("\(key).png"), layoutFile = output.appendingPathComponent("\(key).layout.json")
+        let layout = try? JSONSerialization.data(withJSONObject: PreviewLayoutCapture.capture(host: slot.host, bounds: surface.bounds))
         let result: [String: Any] = [
-            "key": slot.unit.key,
+            "key": key,
             "id": slot.unit.job.id,
             "title": slot.unit.title,
             "file": file.lastPathComponent,
             "width": Int(surface.bounds.width),
             "height": Int(surface.bounds.height),
-            "milliseconds": Int(elapsed * 1000),
+            "milliseconds": Int(slot.elapsed * 1000),
         ]
-        if let data = try? JSONSerialization.data(withJSONObject: result), let json = String(data: data, encoding: .utf8) {
-            print("CSUI-DONE \(json)")
-            fflush(stdout)
+        let done = (try? JSONSerialization.data(withJSONObject: result)).flatMap { String(data: $0, encoding: .utf8) } ?? ""
+        surface.image { image in
+            var error: String?
+            do {
+                guard let image, let png = ImageEncoding.png(image) else { throw CocoaError(.fileWriteUnknown) }
+                try png.write(to: file)
+                try layout?.write(to: layoutFile)
+            } catch let failure {
+                error = "\(failure)"
+            }
+            DispatchQueue.main.async { MainActor.assumeIsolated { self.end(slot, error: error, done: done) } }
         }
+    }
+
+    private func end(_ slot: Slot, error: String?, done: String = "") {
+        if let error {
+            print("CSUI-ERROR \(slot.unit.key) \(error.replacingOccurrences(of: "\n", with: "\\n"))")
+        } else {
+            print("CSUI-DONE \(done)")
+        }
+        fflush(stdout)
+        slot.surface.close()
+        slots.removeAll { $0 === slot }
     }
 }

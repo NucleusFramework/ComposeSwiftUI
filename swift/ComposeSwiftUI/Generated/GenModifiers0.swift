@@ -356,6 +356,8 @@ import UniformTypeIdentifiers
         case 688:
             guard let p0 = d_ScrollIndicatorVisibility(a.expr(0)) else { return ModChain.apply(v, m, i + 1) }
             return ModChain.apply(v.environment(\.horizontalScrollIndicatorVisibility, p0), m, i + 1)
+        case 696:
+            return ModChain.apply(v.italic(), m, i + 1)
         default: return nil
         }
     }
