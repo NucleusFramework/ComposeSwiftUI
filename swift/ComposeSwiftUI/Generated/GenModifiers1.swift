@@ -381,6 +381,8 @@ import UniformTypeIdentifiers
         case 689:
             guard let p0 = d_MenuOrder(a.expr(0)) else { return ModChain.apply(v, m, i + 1) }
             return ModChain.apply(v.environment(\.menuOrder, p0), m, i + 1)
+        case 697:
+            return ModChain.apply(v.underline(a.bool(0), color: d_Color(a.expr(1))), m, i + 1)
         default: return nil
         }
     }

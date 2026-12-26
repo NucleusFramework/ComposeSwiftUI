@@ -531,6 +531,55 @@ each preview from every target:
 
 Generated source directories (under `build/`) are never scanned.
 
+## The app in a window
+
+`./gradlew :shared:runComposeSwiftUISimulator` opens the app in a plain window of the Mac, with no simulator to boot. The app,
+built by Xcode for the simulator, runs as a process of the Mac on **UIKit and SwiftUI themselves**: those of the simulator
+runtime installed with Xcode. It needs a Mac with Apple silicon, Xcode with an iOS runtime, and a module whose Xcode project
+builds for the simulator.
+
+The window was compared pixel by pixel with the Simulator app, on iOS 27.2:
+
+| Compared | Result |
+|---|---|
+| Ten screens (bars, tabs, form, search, split view, sheet, dialog, full screen cover, glass…) on an iPhone 18 Pro, 11 Pro Max, SE and an iPad Pro 11" | Most have no pixel that differs. The others are off by 1 or 2 levels out of 255 (3 on a few pixels), on the edges of glass and of rounded shapes |
+| The same on the three iPhones, on their side | The same, but for the form: about 60 pixels of a slider and a segmented control are off by up to 38 levels |
+| Five screens of the sample app on the 28 sizes of screen of the runtime | The same as the first line |
+
+The status bar is the system's, and turns black or white with what is under it, as on a device.
+
+A click is a touch, the wheel scrolls, the keyboard types in the focused field, the right button is a long press. The menus and
+the buttons beside the screen change the device, turn it, fold it, go to the home screen and back, lock it, shake it, switch to
+dark mode, change the size of the text, slow the animations down, and copy, save or film the screen. Another device opens the app
+again: UIKit reads its screen once. Closing the window, or stopping Gradle, ends the app.
+
+The devices are the iPhones and iPads of Xcode that the runtime supports, and the iPhone Duo. The sizes of the Duo's two screens
+come from [measures published by developers](https://safearea.info/iphone-duo), not from Xcode: check on a real one what depends on
+them.
+
+| Property | |
+|---|---|
+| `composeSwiftUI.simulatorDevice` | `iPhone 17` (default) or another device, by name |
+| `composeSwiftUI.simulatorStyle`, `composeSwiftUI.simulatorLanguage` | `light` or `dark`; `he`, `fr-FR`… (default: the Mac's language) |
+| `composeSwiftUI.simulatorCommands` | What to do instead of waiting for you, separated by `;` |
+| `composeSwiftUI.simulatorHeadless` | `true`: no window, for the commands |
+| `composeSwiftUI.app` | An `.app` already built for the simulator |
+
+The commands are `tap x y`, `drag x y x y [ms]`, `text …`, `backspace`, `style light|dark`, `rotate portrait|landscape|left|right`,
+`fold open|closed`, `textsize L|XXL|AccessibilityM…`, `slow on|off`, `shake`, `home`, `back`, `device name`, `open url`, `wait ms`,
+`screenshot file.png`, `record folder ms` and `quit`, in points of the screen. They make a quick test of the app, or a set of
+pictures:
+
+```sh
+./gradlew :shared:runComposeSwiftUISimulator -PcomposeSwiftUI.simulatorHeadless=true \
+  "-PcomposeSwiftUI.simulatorCommands=tap 200 234;wait 300;screenshot counter.png"
+```
+
+It relies on private parts of the runtime, so a new Xcode may need an update of the plugin. It is a tool for development: it
+copies nothing of the runtime, and is never part of your app. Web views stay blank, the software keyboard isn't shown, and what
+the simulator's own services do (push, permissions, camera, location, the keychain) isn't there: use the Simulator app for those.
+An iPad on its side was not compared.
+
 ## Troubleshooting
 
 | Symptom | Cause and fix |

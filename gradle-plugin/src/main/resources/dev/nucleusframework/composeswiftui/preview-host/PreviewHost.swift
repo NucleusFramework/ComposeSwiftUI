@@ -284,7 +284,7 @@ enum PreviewLayoutCapture {
 }
 
 /// Renders the request in batches: every preview of a batch is composed at once in its own window, and each one is
-/// snapshotted as soon as two consecutive frames are identical (or at the settle limit, for endless animations).
+/// snapshotted as soon as three consecutive frames are identical, for images read off the main thread (or at the settle limit, for endless animations).
 @MainActor
 private final class BatchRenderer {
     private let request: PreviewRequest
@@ -299,6 +299,7 @@ private final class BatchRenderer {
         let host: ComposeSwiftUIHost
         let start = Date()
         var previous: Data?
+        var same = 0
         var done = false
 
         init(unit: PreviewUnit, surface: PreviewSurface, host: ComposeSwiftUIHost) {
@@ -333,7 +334,8 @@ private final class BatchRenderer {
                 slot.surface.fitContent()
                 let elapsed = Date().timeIntervalSince(slot.start)
                 let probe = slot.surface.snapshot(scale: 0.25, afterScreenUpdates: true).flatMap(ImageEncoding.png)
-                let stable = probe != nil && probe == slot.previous && elapsed >= 0.2
+                slot.same = probe != nil && probe == slot.previous ? slot.same + 1 : 0
+                let stable = slot.same >= 2 && elapsed >= 0.2
                 slot.previous = probe
                 if stable || elapsed >= limit { finish(slot, elapsed: elapsed) }
             }
@@ -343,6 +345,12 @@ private final class BatchRenderer {
 
     private func finish(_ slot: Slot, elapsed: TimeInterval) {
         slot.done = true
+        // The composition threw: nothing is drawn, an empty image would pass for the preview.
+        if let failure = slot.host.failure {
+            print("CSUI-ERROR \(slot.unit.key) \(failure.replacingOccurrences(of: "\n", with: "\\n"))")
+            fflush(stdout)
+            return
+        }
         let output = URL(fileURLWithPath: request.output)
         let file = output.appendingPathComponent("\(slot.unit.key).png")
         let surface = slot.surface

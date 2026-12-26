@@ -219,6 +219,10 @@ class Out:
             f.write("\n".join(self.lines) + "\n")
 
 
+# Methods of a view type that `View` also has with the same call (defaults included), see emit_swift.
+VIEW_FALLBACKS = {"Text": ("bold", "italic", "strikethrough", "underline")}
+
+
 class Generator:
     def __init__(self, sg_root, project):
         global PLATFORMS
@@ -1429,7 +1433,10 @@ class Generator:
             o.add("@MainActor enum GeneratedChain%d {\n    @_semantics(\"optimize.sil.specialize.generic.never\")\n    static func apply<V: View>(_ v: V, _ id: Int, _ a: Args, _ m: NodeModel, _ i: Int) -> AnyView? {\n        switch id {" % i)
         next_step = "return ModChain.apply(v, m, i + 1)"
         for item, params in self.modifiers:
-            if getattr(item, "self_type", None) is not None:
+            self_type = getattr(item, "self_type", None)
+            # `Text.bold()` after a View modifier (`.font(.title).bold()`): the text is a plain view by then, which
+            # takes the View method of the same name. Methods without one only exist at the head of the chain.
+            if self_type is not None and item.sym.name not in VIEW_FALLBACKS.get(self_type.name, ()):
                 continue
             o = mo[item.id % nchunks]
             try:

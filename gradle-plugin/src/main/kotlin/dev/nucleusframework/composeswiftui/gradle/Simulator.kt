@@ -1,0 +1,240 @@
+package dev.nucleusframework.composeswiftui.gradle
+
+import groovy.json.JsonSlurper
+import org.gradle.api.DefaultTask
+import org.gradle.api.GradleException
+import org.gradle.api.file.DirectoryProperty
+import org.gradle.api.provider.ListProperty
+import org.gradle.api.provider.Property
+import org.gradle.api.tasks.Input
+import org.gradle.api.tasks.Internal
+import org.gradle.api.tasks.Optional
+import org.gradle.api.tasks.TaskAction
+import org.gradle.work.DisableCachingByDefault
+import java.io.File
+import java.security.MessageDigest
+import kotlin.concurrent.thread
+
+/**
+ * Runs the iOS app in a window of this Mac, without booting a simulator: the app built for the iOS Simulator runs as a
+ * plain process, on the UIKit and the SwiftUI of the simulator runtime installed with Xcode. See `SimulatorHost.m` and
+ * `SimulatorDevice.m`, compiled here on the first run.
+ *
+ * The app is [app] when set, else the one of the Xcode project, built first with `xcodebuild`.
+ */
+@DisableCachingByDefault(because = "Runs an app in a window")
+abstract class RunComposeSwiftUISimulatorTask : DefaultTask() {
+    /** An `.app` already built for the iOS Simulator. */
+    @get:Input
+    @get:Optional
+    abstract val app: Property<String>
+
+    /** The `.xcodeproj` or `.xcworkspace`. Default: the one found beside the renderer. */
+    @get:Input
+    @get:Optional
+    abstract val xcodeProject: Property<String>
+
+    /** The folders where the Xcode project is looked for. */
+    @get:Internal
+    abstract val searchDirectory: DirectoryProperty
+
+    /** The scheme to build. Default: the project's only one, or the one named like it. */
+    @get:Input
+    @get:Optional
+    abstract val scheme: Property<String>
+
+    @get:Input
+    abstract val configuration: Property<String>
+
+    /** A device of Xcode, by name: `iPhone 17`, `iPad Pro 11-inch (M5)`… */
+    @get:Input
+    abstract val device: Property<String>
+
+    /** `light` or `dark`. */
+    @get:Input
+    abstract val style: Property<String>
+
+    /** The language of the device, e.g. `he` or `fr-FR`. Default: the Mac's. */
+    @get:Input
+    @get:Optional
+    abstract val language: Property<String>
+
+    /** What to do instead of leaving the app to the user, e.g. `wait 2000`, `tap 200 400`, `screenshot a.png`. */
+    @get:Input
+    abstract val commands: ListProperty<String>
+
+    /** No window: for [commands] on a Mac used for something else. */
+    @get:Input
+    abstract val headless: Property<Boolean>
+
+    /** Relative paths of the commands start here. */
+    @get:Internal
+    abstract val commandDirectory: DirectoryProperty
+
+    @get:Internal
+    abstract val workDirectory: DirectoryProperty
+
+    @TaskAction
+    fun run() {
+        if (style.get() !in setOf("light", "dark")) throw GradleException("Compose SwiftUI: simulatorStyle is \"light\" or \"dark\", not \"${style.get()}\"")
+        if (!System.getProperty("os.name").startsWith("Mac")) throw GradleException("Compose SwiftUI: the simulator only runs on a Mac")
+        if (System.getProperty("os.arch") != "aarch64") throw GradleException("Compose SwiftUI: the simulator needs a Mac with Apple silicon")
+        val work = workDirectory.get().asFile.apply { mkdirs() }
+        val root = runtimeRoot(exec(work, "xcrun", "simctl", "list", "runtimes", "-j"))
+            ?: throw GradleException("Compose SwiftUI: Xcode has no iOS simulator runtime. Install one in Xcode > Settings > Components.")
+        val (host, library) = compile(work)
+        val bundle = app.orNull?.let(::File) ?: build(work)
+        if (!bundle.resolve("Info.plist").isFile) throw GradleException("Compose SwiftUI: not an iOS app: $bundle")
+
+        val command = buildList {
+            addAll(listOf(host.path, root, library.path, bundle.path, "--device", device.get(), "--style", style.get()))
+            addAll(listOf("--data", work.resolve("data/${bundle.nameWithoutExtension}").path))
+            language.orNull?.let { addAll(listOf("--language", it)) }
+            if (headless.get()) add("--headless")
+        }
+        logger.lifecycle("Compose SwiftUI: ${bundle.name} on ${device.get()}")
+        follow(command)
+    }
+
+    /** Runs the window until it is closed, with the [commands] if there are some. */
+    private fun follow(command: List<String>) {
+        val process = ProcessBuilder(command).directory(commandDirectory.get().asFile).redirectErrorStream(true).start()
+        try {
+            val input = process.outputStream.bufferedWriter()
+            if (commands.get().isNotEmpty()) {
+                runCatching { (commands.get() + "quit").forEach { input.write(it + "\n") }; input.flush() }
+            }
+            // Not on this thread: cancelling the build interrupts `waitFor`, but not a read.
+            val output = thread(name = "simulator-output") {
+                runCatching { process.inputStream.bufferedReader().forEachLine { if (isWorthShowing(it)) logger.lifecycle(it) else logger.info(it) } }
+            }
+            val status = process.waitFor()
+            output.join()
+            if (status != 0) throw GradleException("Compose SwiftUI: the app ended with status $status")
+        } finally {
+            // Also when the build is cancelled: the processes of the simulator end with their host.
+            process.destroy()
+        }
+    }
+
+    /** The two programs of the simulator, for this Xcode: `clang` takes a few seconds, once per version. */
+    private fun compile(work: File): Pair<File, File> {
+        val sources = SOURCES.associateWith { name ->
+            RunComposeSwiftUISimulatorTask::class.java.classLoader.getResourceAsStream("$RESOURCES/$name")!!.use { it.readBytes() }
+        }
+        val digest = MessageDigest.getInstance("SHA-256")
+        sources.values.forEach(digest::update)
+        digest.update(exec(work, "xcodebuild", "-version").toByteArray())
+        val directory = work.resolve("host-" + digest.digest().joinToString("") { "%02x".format(it) }.take(16))
+        val host = directory.resolve("SimulatorHost")
+        val library = directory.resolve("SimulatorDevice.dylib")
+        if (host.isFile && library.isFile) return host to library
+        work.listFiles { file -> file.name.startsWith("host-") }?.forEach { it.deleteRecursively() }
+        directory.mkdirs()
+        sources.forEach { (name, bytes) -> directory.resolve(name).writeBytes(bytes) }
+        val quiet = arrayOf("-fobjc-arc", "-fmodules", "-O1", "-w")
+        exec(
+            directory, "xcrun", "--sdk", "iphonesimulator", "clang", "-dynamiclib", *quiet, "-target", "arm64-apple-ios18.0-simulator",
+            "-undefined", "dynamic_lookup", "SimulatorDevice.m", *frameworks("UIKit", "Metal", "QuartzCore", "IOSurface"), "-o", library.name,
+        )
+        exec(directory, "xcrun", "--sdk", "macosx", "clang", *quiet, "SimulatorHost.m", *frameworks("Cocoa", "Metal", "QuartzCore", "IOSurface"), "-o", host.name)
+        return host to library
+    }
+
+    private fun frameworks(vararg names: String) = names.flatMap { listOf("-framework", it) }.toTypedArray()
+
+    /** Builds the app of the Xcode project for the simulator, in a folder of this task: Xcode's own builds are left alone. */
+    private fun build(work: File): File {
+        val project = xcodeProject.orNull?.let(::File) ?: findXcodeProject(searchDirectory.get().asFile)
+            ?: throw GradleException(
+                "Compose SwiftUI: no Xcode project in ${searchDirectory.get().asFile}. Set `composeSwiftUI { xcodeProject }`, or " +
+                    "`-PcomposeSwiftUI.app=<path>` to an app built for the simulator.",
+            )
+        val open = arrayOf(if (project.extension == "xcworkspace") "-workspace" else "-project", project.path)
+        val scheme = scheme.orNull ?: chooseScheme(exec(work, "xcodebuild", *open, "-list", "-json"), project.nameWithoutExtension)
+        val derived = work.resolve("xcode")
+        logger.lifecycle("Compose SwiftUI: building ${project.name}, scheme $scheme")
+        exec(
+            project.absoluteFile.parentFile, "xcodebuild", *open, "-scheme", scheme, "-configuration", configuration.get(), "-sdk", "iphonesimulator",
+            "-destination", "generic/platform=iOS Simulator", "-derivedDataPath", derived.path, "ARCHS=arm64", "ONLY_ACTIVE_ARCH=NO",
+            "ENABLE_DEBUG_DYLIB=NO", "CODE_SIGN_IDENTITY=-", "-quiet", "build",
+        )
+        val products = derived.resolve("Build/Products/${configuration.get()}-iphonesimulator")
+        // The app itself, not the apps of its tests: the last one built.
+        return products.listFiles { file -> file.extension == "app" && !file.name.endsWith("-Runner.app") }?.maxByOrNull { it.lastModified() }
+            ?: throw GradleException("Compose SwiftUI: the scheme $scheme builds no app in $products")
+    }
+
+    private fun exec(directory: File, vararg command: String): String {
+        logger.info(command.joinToString(" "))
+        val process = ProcessBuilder(*command).directory(directory).redirectErrorStream(true)
+            .apply { forgetXcodeBuild(environment()) }
+            .start()
+        try {
+            process.outputStream.close()
+            val output = process.inputStream.bufferedReader().readText()
+            if (process.waitFor() != 0) throw GradleException("Compose SwiftUI: `${command.take(3).joinToString(" ")}` failed:\n$output")
+            return output
+        } finally {
+            process.destroy()
+        }
+    }
+
+    private companion object {
+        const val RESOURCES = "dev/nucleusframework/composeswiftui/simulator"
+        val SOURCES = listOf("SimulatorDevice.m", "SimulatorHost.m")
+    }
+}
+
+/**
+ * A Gradle daemon started by the build phase of an Xcode project keeps its hundreds of variables, which `xcodebuild` takes
+ * for build settings: only those that are not Xcode's stay.
+ */
+internal fun forgetXcodeBuild(environment: MutableMap<String, String>) {
+    if ("XCODE_VERSION_ACTUAL" !in environment) return
+    environment.keys.retainAll { name -> name in KEPT_VARIABLES || KEPT_PREFIXES.any(name::startsWith) }
+}
+
+private val KEPT_VARIABLES = setOf("HOME", "PATH", "USER", "LOGNAME", "SHELL", "TMPDIR", "LANG", "DEVELOPER_DIR", "JAVA_HOME", "ANDROID_HOME", "ANDROID_SDK_ROOT")
+private val KEPT_PREFIXES = listOf("LC_", "GRADLE_", "ORG_GRADLE_", "SSH_")
+
+/** Apple's frameworks complain of the services a booted simulator has and this one doesn't: only for `--info`. */
+internal fun isWorthShowing(line: String) = NOISE.none { it in line }
+
+private val NOISE = listOf(
+    "is implemented in both", "nwi_state: registration failed", "Unable to bootstrap_check_in()", "simulator graphics quality override",
+)
+
+/** The files of the newest iOS runtime in the output of `simctl list runtimes -j`. */
+internal fun runtimeRoot(json: String): String? {
+    // A warning can come first, on the error stream.
+    val runtimes = (JsonSlurper().parseText(json.substring(json.indexOf('{').coerceAtLeast(0))) as Map<*, *>)["runtimes"] as? List<*>
+    return runtimes.orEmpty().filterIsInstance<Map<*, *>>()
+        .filter { it["platform"] == "iOS" && it["isAvailable"] == true && it["runtimeRoot"] != null }
+        .maxWithOrNull(compareBy(versionOrder) { it["version"].toString() })
+        ?.get("runtimeRoot") as String?
+}
+
+private val versionOrder = Comparator<String> { a, b ->
+    val x = a.split('.').map { it.toIntOrNull() ?: 0 }
+    val y = b.split('.').map { it.toIntOrNull() ?: 0 }
+    (0 until maxOf(x.size, y.size)).firstNotNullOfOrNull { i -> x.getOrElse(i) { 0 }.compareTo(y.getOrElse(i) { 0 }).takeIf { it != 0 } } ?: 0
+}
+
+/** The workspace, else the project, in [directory] or a folder of it. */
+internal fun findXcodeProject(directory: File): File? {
+    val folders = listOf(directory) + directory.listFiles { file -> file.isDirectory && file.extension.isEmpty() && !file.isHidden }.orEmpty().sorted()
+    return folders.firstNotNullOfOrNull { folder ->
+        val files = folder.listFiles().orEmpty().sorted()
+        files.firstOrNull { it.extension == "xcworkspace" } ?: files.firstOrNull { it.extension == "xcodeproj" }
+    }
+}
+
+/** The scheme to build, from the output of `xcodebuild -list -json`. */
+internal fun chooseScheme(json: String, projectName: String): String {
+    val list = JsonSlurper().parseText(json.substring(json.indexOf('{').coerceAtLeast(0))) as Map<*, *>
+    val schemes = ((list["workspace"] ?: list["project"]) as? Map<*, *>)?.get("schemes") as? List<*>
+    val names = schemes.orEmpty().map { it.toString() }
+    return names.singleOrNull() ?: names.firstOrNull { it == projectName }
+        ?: throw GradleException("Compose SwiftUI: which scheme? Set `composeSwiftUI { xcodeScheme }` to one of: ${names.joinToString(", ")}")
+}

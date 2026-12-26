@@ -88,6 +88,18 @@ abstract class ComposeSwiftUIExtension {
 
     /** Build type of the frameworks in the Swift package of `assembleComposeSwiftUIPackage`: `release` (default) or `debug`. */
     abstract val packageBuildType: Property<String>
+
+    /**
+     * The `.xcodeproj` or `.xcworkspace` of the app that `runComposeSwiftUISimulator` builds and runs, from the root of
+     * the build. Default: the one in the folder of the renderer's app.
+     */
+    abstract val xcodeProject: Property<String>
+
+    /** The scheme `runComposeSwiftUISimulator` builds. Default: the only one, or the one named like the project. */
+    abstract val xcodeScheme: Property<String>
+
+    /** The device of `runComposeSwiftUISimulator`: any iPhone or iPad of Xcode, by name. Default: `iPhone 17`. */
+    abstract val simulatorDevice: Property<String>
 }
 
 /**
@@ -131,6 +143,7 @@ class ComposeSwiftUIPlugin : Plugin<Project> {
             registerComposeUiDefaults(project, kotlin)
             registerSwiftPackage(project, kotlin, extension)
             val previews = registerPreviews(project, kotlin)
+            registerSimulator(project, extension)
             registerPreviewRendering(project, kotlin, extension, previews)
             registerPreviewList(project, previews)
             val sync = project.tasks.register("syncComposeSwiftUIRenderer", SyncComposeSwiftUIRendererTask::class.java) { task ->
@@ -140,6 +153,10 @@ class ComposeSwiftUIPlugin : Plugin<Project> {
                 task.frameworkName.set(extension.frameworkName.orElse(project.provider { firstFrameworkName(kotlin) }))
                 task.previewsSwiftFile.set(previews.flatMap { it.swiftOutputFile })
                 task.integrations.set(extension.integrations)
+            }
+            // Before Xcode, which lists the files of the app when its build starts: a file of a new version would be missed.
+            project.tasks.named("runComposeSwiftUISimulator", RunComposeSwiftUISimulatorTask::class.java) { task ->
+                task.dependsOn(extension.syncRendererOnBuild.map { if (it && !task.app.isPresent) listOf(sync) else emptyList() })
             }
             // Runs with the KMP Xcode build phase, so the renderer always matches the library version.
             project.tasks.configureEach { task ->
@@ -217,6 +234,8 @@ class ComposeSwiftUIPlugin : Plugin<Project> {
         val framework = platforms.map { it.ios }
         val macFramework = platforms.map { it.mac }
         project.tasks.register("renderComposeSwiftUIPreviews", RenderComposeSwiftUIPreviewsTask::class.java) { task ->
+            val rootDir = project.rootDir
+            val projectDir = project.projectDir
             task.group = "compose swiftui"
             task.description = "Renders the @Preview composables to PNG on the iOS simulator or the Mac."
             task.dependsOn(platforms.map { listOfNotNull(it.ios?.linkTaskProvider, it.mac?.linkTaskProvider) })
@@ -240,10 +259,10 @@ class ComposeSwiftUIPlugin : Plugin<Project> {
             // For agents on the command line: the previews of some files, and the image(s) to compare them with.
             task.previewFiles.set(
                 project.providers.gradleProperty("composeSwiftUI.previewFile")
-                    .map { it.split(',').map(String::trim).filter(String::isNotEmpty).map { path -> userFile(project, path).canonicalPath } }
+                    .map { it.split(',').map(String::trim).filter(String::isNotEmpty).map { path -> userFile(rootDir, projectDir, path).canonicalPath } }
                     .orElse(emptyList()),
             )
-            task.golden.set(project.providers.gradleProperty("composeSwiftUI.golden").map { userFile(project, it).absolutePath })
+            task.golden.set(project.providers.gradleProperty("composeSwiftUI.golden").map { userFile(rootDir, projectDir, it).absolutePath })
             task.settleMilliseconds.set(
                 project.providers.gradleProperty("composeSwiftUI.previewSettleMs").map(String::toInt).orElse(1500),
             )
@@ -251,8 +270,9 @@ class ComposeSwiftUIPlugin : Plugin<Project> {
             // Wire the task's outputs, not the task itself: a Task can't be stored in the configuration cache.
             fun resources(of: org.gradle.api.provider.Provider<Framework>) = project.provider {
                 val target = of.orNull?.target ?: return@provider project.files()
-                val name = "assemble${target.name.replaceFirstChar { it.uppercase() }}MainResources"
-                if (name in project.tasks.names) project.tasks.named(name).get().outputs.files else project.files()
+                // The module's own, and those of the modules it uses, which only the second task gathers.
+                val names = listOf("assemble${target.name.replaceFirstChar { it.uppercase() }}MainResources", "${target.name}AggregateResources")
+                project.files(names.filter { it in project.tasks.names }.map { project.tasks.named(it).get().outputs.files })
             }
             task.composeResources.from(resources(framework))
             // The ones set, else those of the app's sources: the folder the renderer is written to. Nothing here
@@ -268,22 +288,44 @@ class ComposeSwiftUIPlugin : Plugin<Project> {
         }
     }
 
-    /** A path given on the command line: absolute, or relative to the root project (where `gradlew` runs) or to the module. */
-    private fun userFile(project: Project, path: String): File {
-        val file = File(path)
-        if (file.isAbsolute) return file
-        return project.rootDir.resolve(path).takeIf { it.exists() } ?: project.file(path)
+    /** `runComposeSwiftUISimulator`: the app in a window of the Mac, without booting a simulator. */
+    private fun registerSimulator(project: Project, extension: ComposeSwiftUIExtension) {
+        project.tasks.register("runComposeSwiftUISimulator", RunComposeSwiftUISimulatorTask::class.java) { task ->
+            val rootDir = project.rootDir
+            val projectDir = project.projectDir
+            fun property(name: String) = project.providers.gradleProperty("composeSwiftUI.$name")
+            task.group = "compose swiftui"
+            task.description = "Runs the app in a window of the Mac, without booting a simulator."
+            task.app.set(property("app").map { userFile(rootDir, projectDir, it).absolutePath })
+            task.xcodeProject.set(extension.xcodeProject.map { userFile(rootDir, projectDir, it).absolutePath })
+            task.searchDirectory.set(project.layout.dir(extension.swiftOutputDir.orElse(defaultOutputDir(project)).map { it.asFile.parentFile }))
+            task.scheme.set(property("xcodeScheme").orElse(extension.xcodeScheme))
+            task.configuration.set(property("xcodeConfiguration").orElse("Debug"))
+            task.device.set(property("simulatorDevice").orElse(extension.simulatorDevice).orElse("iPhone 17"))
+            task.style.set(property("simulatorStyle").orElse("light"))
+            task.language.set(property("simulatorLanguage"))
+            // For agents and scripts: `;` between the commands, and no window.
+            task.commands.set(
+                property("simulatorCommands").map { it.split(';', '\n').map(String::trim).filter(String::isNotEmpty) }.orElse(emptyList()),
+            )
+            task.headless.set(property("simulatorHeadless").map(String::toBoolean).orElse(false))
+            task.commandDirectory.set(rootDir)
+            task.workDirectory.set(project.layout.buildDirectory.dir("composeSwiftUI/simulator"))
+            task.outputs.upToDateWhen { false }
+        }
     }
 
     /** `listComposeSwiftUIPreviews`: every preview and its variants, for agents on the command line. */
     private fun registerPreviewList(project: Project, previews: TaskProvider<GenerateComposeSwiftUIPreviewsTask>) {
         project.tasks.register("listComposeSwiftUIPreviews", ListComposeSwiftUIPreviewsTask::class.java) { task ->
+            val rootDir = project.rootDir
+            val projectDir = project.projectDir
             task.group = "compose swiftui"
             task.description = "Lists the @Preview composables and their variants (-PcomposeSwiftUI.previewFile, -PcomposeSwiftUI.format=json)."
             task.manifestFile.set(previews.flatMap { it.manifestFile })
             task.previewFiles.set(
                 project.providers.gradleProperty("composeSwiftUI.previewFile")
-                    .map { it.split(',').map(String::trim).filter(String::isNotEmpty).map { path -> userFile(project, path).canonicalPath } }
+                    .map { it.split(',').map(String::trim).filter(String::isNotEmpty).map { path -> userFile(rootDir, projectDir, path).canonicalPath } }
                     .orElse(emptyList()),
             )
             task.format.set(project.providers.gradleProperty("composeSwiftUI.format").orElse("text"))
@@ -540,4 +582,14 @@ abstract class GenerateComposeSwiftUIPreviewsTask : DefaultTask() {
         manifestFile.get().asFile.apply { parentFile.mkdirs() }.writeText(PreviewCodegen.manifest(entries))
         logger.info("Compose SwiftUI: ${entries.size} preview(s): ${entries.joinToString { it.function.qualifiedName }}")
     }
+}
+
+/**
+ * A path given on the command line: absolute, or relative to the root project (where `gradlew` runs) or to the module.
+ * Takes the folders, not the project, which the configuration cache can't store.
+ */
+private fun userFile(rootDir: File, projectDir: File, path: String): File {
+    val file = File(path)
+    if (file.isAbsolute) return file
+    return rootDir.resolve(path).takeIf { it.exists() } ?: projectDir.resolve(path)
 }

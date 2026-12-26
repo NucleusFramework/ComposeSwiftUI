@@ -274,6 +274,12 @@ Android Studio (add `"compose-swiftui": { "httpUrl": "http://127.0.0.1:64360/mcp
 (`listComposeSwiftUIPreviews`, and `renderComposeSwiftUIPreviews`, which writes a `report.md` with each image, its
 component tree and its UI checks). See [Previews › For AI agents](docs/guide/29-previews.md#for-ai-agents).
 
+### The app in a window, without a simulator
+
+On a Mac with Apple silicon, `./gradlew :shared:runComposeSwiftUISimulator` runs the app in a plain window, on the UIKit and
+SwiftUI installed with Xcode, with no simulator to boot. See
+[Previews › The app in a window](docs/guide/29-previews.md#the-app-in-a-window).
+
 ## Apple frameworks: maps, charts, in-app purchases
 
 The SwiftUI views and modifiers of MapKit, Swift Charts and StoreKit are available from Kotlin. Each framework has its

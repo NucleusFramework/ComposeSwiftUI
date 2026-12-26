@@ -350,6 +350,8 @@ import UniformTypeIdentifiers
             }
             return ModChain.apply(v, m, i + 1)
 #endif
+        case 694:
+            return ModChain.apply(v.strikethrough(a.bool(0), color: d_Color(a.expr(1))), m, i + 1)
         default: return nil
         }
     }

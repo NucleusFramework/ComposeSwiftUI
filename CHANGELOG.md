@@ -1,5 +1,22 @@
 # Changelog
 
+## Unreleased
+
+### Added
+
+- **The app in a window, without booting a simulator**: `runComposeSwiftUISimulator`, on a Mac with Apple silicon. The app built
+  for the simulator runs as a plain process on the UIKit and SwiftUI of the runtime installed with Xcode (the same pixels as
+  the Simulator app on the screens compared). Its menus change the device (iPhone, iPad, iPhone Duo), turn and fold it, slow the
+  animations down, and copy or film the screen. It also takes commands (`tap`, `text`, `screenshot`…) for scripts.
+
+### Fixed
+
+- `Modifier.bold()`, `italic()`, `underline()` and `strikethrough()` after a view modifier (`.font(…).bold()` on a `Text`)
+  take effect instead of being ignored.
+- Previews of a module that depends on other modules have the Compose resources of those modules.
+- A preview whose composition fails reports its error instead of a blank image, and one that loads images is captured
+  after they are drawn.
+
 ## 1.2.5
 
 ### Fixed
