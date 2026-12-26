@@ -1,5 +1,6 @@
 package dev.nucleusframework.composeswiftui.gradle
 
+import dev.nucleusframework.composeswiftui.devices.DeviceGateway
 import org.gradle.api.DefaultTask
 import org.gradle.api.GradleException
 import org.gradle.api.Plugin
@@ -144,6 +145,8 @@ class ComposeSwiftUIPlugin : Plugin<Project> {
             registerSwiftPackage(project, kotlin, extension)
             val previews = registerPreviews(project, kotlin)
             registerSimulator(project, extension)
+            registerT3Simulator(project, extension)
+            registerMcpServer(project)
             registerPreviewRendering(project, kotlin, extension, previews)
             registerPreviewList(project, previews)
             val sync = project.tasks.register("syncComposeSwiftUIRenderer", SyncComposeSwiftUIRendererTask::class.java) { task ->
@@ -312,6 +315,34 @@ class ComposeSwiftUIPlugin : Plugin<Project> {
             task.headless.set(property("simulatorHeadless").map(String::toBoolean).orElse(false))
             task.commandDirectory.set(rootDir)
             task.workDirectory.set(project.layout.buildDirectory.dir("composeSwiftUI/simulator"))
+            task.outputs.upToDateWhen { false }
+        }
+    }
+
+    /** `t3Simulator`: the simulators of Compose SwiftUI in the Device panel of T3 Code. */
+    private fun registerT3Simulator(project: Project, extension: ComposeSwiftUIExtension) {
+        project.tasks.register("t3Simulator", T3SimulatorTask::class.java) { task ->
+            val rootDir = project.rootDir
+            val projectDir = project.projectDir
+            fun property(name: String) = project.providers.gradleProperty("composeSwiftUI.$name")
+            task.group = "compose swiftui"
+            task.description = "Shows the simulators in the Device panel of T3 Code, until it is stopped."
+            task.remoteMac.set(property("remoteMac"))
+            task.port.set(property("t3Port").map(String::toInt).orElse(DeviceGateway.DEFAULT_PORT))
+            task.rootDirectory.set(rootDir)
+            task.xcodeProject.set(extension.xcodeProject.map { userFile(rootDir, projectDir, it).absolutePath })
+            task.scheme.set(property("xcodeScheme").orElse(extension.xcodeScheme))
+            task.outputs.upToDateWhen { false }
+        }
+    }
+
+    /** `composeSwiftUIMcpServer`: the previews and the Apple builds, for a coding agent. */
+    private fun registerMcpServer(project: Project) {
+        project.tasks.register("composeSwiftUIMcpServer", ComposeSwiftUIMcpServerTask::class.java) { task ->
+            task.group = "compose swiftui"
+            task.description = "Serves the previews and the Apple builds to the coding agent that starts it (MCP)."
+            task.remoteMac.set(project.providers.gradleProperty("composeSwiftUI.remoteMac"))
+            task.rootDirectory.set(project.rootDir)
             task.outputs.upToDateWhen { false }
         }
     }

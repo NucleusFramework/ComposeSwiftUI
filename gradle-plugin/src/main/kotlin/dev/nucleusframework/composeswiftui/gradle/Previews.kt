@@ -117,6 +117,8 @@ internal class ScannedFunction(
     val annotations: List<Pair<String, String>>,
     val parameter: Pair<String, String>?,
     val parameterCount: Int,
+    /** Those without a default value. */
+    val requiredParameters: Int = parameterCount,
 )
 
 /**
@@ -236,7 +238,7 @@ internal object PreviewScanner {
                 val provider = values["provider"]?.trim()?.removeSuffix("::class")?.trim() ?: return@let null
                 provider to values["limit"]?.trim().orEmpty()
             }
-            ScannedFunction(name.removeSurrounding("`"), annotations(annotationText), parameter, parameters.size)
+            ScannedFunction(name.removeSurrounding("`"), annotations(annotationText), parameter, parameters.size, parameters.count { '=' !in it.replace(annotationRegex, "") })
         }.toList()
         val classes = classRegex.findAll(code).map { it.groupValues[1] }.toSet()
         return ScannedFile(packageName, imports, wildcards, classes, annotationClasses, functions)
