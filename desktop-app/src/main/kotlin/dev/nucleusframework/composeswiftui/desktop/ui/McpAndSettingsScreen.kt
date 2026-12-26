@@ -162,6 +162,22 @@ fun SettingsScreen(state: DesktopState) {
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(20.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
         Text("Settings", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.SemiBold)
 
+        SettingsSection("Simulators in T3 Code") {
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                Switch(checked = s.devicesEnabled, onCheckedChange = { on -> state.updateSettings { it.copy(devicesEnabled = on) } })
+                Text(
+                    "Shows the simulators of Compose SwiftUI in the Device panel of T3 Code, with the iOS app of the thread's project on them. " +
+                        "In T3 Code: Settings › Devices › Add source › Simlock pool, with this address and this token. Studio has to stay open.",
+                    style = MaterialTheme.typography.bodySmall,
+                )
+            }
+            if (s.devicesEnabled) Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text(state.devicesUrl ?: "No free port", style = MaterialTheme.typography.bodySmall.copy(fontFamily = FontFamily.Monospace))
+                OutlinedButton(onClick = { state.notify(if (PlatformUtils.copyText(state.devicesUrl.orEmpty())) "Copied the address" else "Copy failed") }) { Text("Copy address") }
+                OutlinedButton(onClick = { state.notify(if (PlatformUtils.copyText(state.settings.devicesToken)) "Copied the token" else "Copy failed") }) { Text("Copy token") }
+            }
+        }
+
         // Rendering
         SettingsSection("Rendering") {
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {

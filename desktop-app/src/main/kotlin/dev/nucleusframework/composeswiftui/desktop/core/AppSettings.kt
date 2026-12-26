@@ -37,6 +37,9 @@ data class AppSettings(
     val layout: PreviewLayout = PreviewLayout.LIST,
     val mcpEnabled: Boolean = true,
     val mcpPort: Int = 64360,
+    val devicesEnabled: Boolean = false,
+    val devicesPort: Int = 64390,
+    val devicesToken: String = "",
     val remoteMac: String = "",
     val remoteMacOnMac: Boolean = false,
     val externalEditor: ExternalEditor = ExternalEditor.AUTO,
@@ -93,7 +96,11 @@ object SettingsStore {
         typingDelayMs = typingDelayMs.coerceIn(200, 10_000),
         settleMs = settleMs.coerceIn(100, 10_000),
         mcpPort = mcpPort.coerceIn(1024, 65_535),
+        devicesPort = devicesPort.coerceIn(1024, 65_535),
+        devicesToken = devicesToken.ifEmpty { if (devicesEnabled) newToken() else "" },
         remoteMac = remoteMac.trim(),
         customEditorCommand = customEditorCommand.trim(),
     )
+
+    private fun newToken() = ByteArray(24).also(java.security.SecureRandom()::nextBytes).joinToString("") { "%02x".format(it) }
 }

@@ -972,6 +972,132 @@ static void notify(const char *name, int64_t state) {
     if (notify_register_check(name, &token) == NOTIFY_STATUS_OK) { notify_set_state(token, state); notify_post(name); notify_cancel(token); }
 }
 
+// MARK: - What is on the screen, in words
+
+static BOOL describing; // the app keeps its accessibility tree: not before it is asked for, it has a cost
+
+static NSString *words(id s) {
+    if ([s isKindOfClass:NSAttributedString.class]) s = [s string];
+    return [s isKindOfClass:NSString.class] && [s length] ? s : nil;
+}
+
+static NSArray *parts(id e) {
+    // The bars answer with elements that have no place on the screen: their views do.
+    if ([e isKindOfClass:UINavigationBar.class] || [e isKindOfClass:UITabBar.class] || [e isKindOfClass:UIToolbar.class]) return [e subviews];
+    NSArray *all = [e accessibilityElements];
+    if (all.count) return all;
+    NSInteger n = [e isKindOfClass:UIView.class] ? NSNotFound : [e accessibilityElementCount];
+    if (n != NSNotFound && n > 0) {
+        NSMutableArray *list = [NSMutableArray new];
+        for (NSInteger i = 0; i < n; i++) { id x = [e accessibilityElementAtIndex:i]; if (x) [list addObject:x]; }
+        return list;
+    }
+    return [e isKindOfClass:UIView.class] ? [e subviews] : @[];
+}
+
+/** The kind of an element, named as XCTest does. */
+static NSString *typeOf(id e, UIAccessibilityTraits t) {
+    if ([e isKindOfClass:UITextField.class]) return [e isSecureTextEntry] ? @"SecureTextField" : t & UIAccessibilityTraitSearchField ? @"SearchField" : @"TextField";
+    if ([e isKindOfClass:UITextView.class]) return @"TextView";
+    if ([e isKindOfClass:UISwitch.class] || t & (1ull << 53)) return @"Switch"; // UIAccessibilityTraitToggleButton
+    if (t & UIAccessibilityTraitSearchField) return @"SearchField";
+    if (t & (1ull << 18)) return @"TextField"; // the text entry of UIKit
+    if (t & UIAccessibilityTraitAdjustable) return @"Slider";
+    if (t & UIAccessibilityTraitLink) return @"Link";
+    if (t & UIAccessibilityTraitButton) return @"Button";
+    if (t & UIAccessibilityTraitImage) return @"Image";
+    if (t & (UIAccessibilityTraitStaticText | UIAccessibilityTraitHeader)) return @"StaticText";
+    return @"Other";
+}
+
+/** The containers worth a line of their own. */
+static NSString *containerOf(id e) {
+    if ([e isKindOfClass:UINavigationBar.class]) return @"NavigationBar";
+    if ([e isKindOfClass:UITabBar.class]) return @"TabBar";
+    if ([e isKindOfClass:UIToolbar.class]) return @"Toolbar";
+    if ([e isKindOfClass:UIScrollView.class] && ![e isKindOfClass:UITextView.class]) return @"ScrollView";
+    return nil;
+}
+
+static void describe(id e, NSInteger parent, int depth, NSMutableArray *to, NSHashTable *seen) {
+    if (depth > 60 || to.count > 1500 || [seen containsObject:e]) return;
+    [seen addObject:e];
+    if ([e isKindOfClass:UIView.class] && ([e isHidden] || [e alpha] < 0.01)) return;
+    if ([e respondsToSelector:@selector(accessibilityElementsHidden)] && [e accessibilityElementsHidden]) return;
+    BOOL leaf = [e isAccessibilityElement];
+    NSString *type = leaf ? nil : containerOf(e);
+    CGRect screenful = {CGPointZero, size}, r = leaf || !type ? [e accessibilityFrame] : [e convertRect:[e bounds] toView:nil];
+    if (leaf || type) {
+        if (CGRectIsNull(r) || CGRectIsInfinite(r) || r.size.width < 1 || r.size.height < 1 || !CGRectIntersectsRect(CGRectInset(r, -0.5, -0.5), screenful)) { if (leaf) return; type = nil; }
+    }
+    if (leaf || type) {
+        UIAccessibilityTraits t = [e accessibilityTraits];
+        NSMutableDictionary *n = [@{
+            @"index": @(to.count), @"depth": @(parent < 0 ? 0 : [to[parent][@"depth"] intValue] + 1), @"type": type ?: typeOf(e, t),
+            @"rect": @{@"x": @(round(r.origin.x)), @"y": @(round(r.origin.y)), @"width": @(round(r.size.width)), @"height": @(round(r.size.height))},
+        } mutableCopy];
+        if (parent >= 0) n[@"parentIndex"] = @(parent);
+        if (leaf) {
+            n[@"label"] = words([e accessibilityLabel]); n[@"value"] = words([e accessibilityValue]);
+            n[@"enabled"] = t & UIAccessibilityTraitNotEnabled ? @NO : @YES; n[@"hittable"] = @YES;
+            if (t & UIAccessibilityTraitSelected) n[@"selected"] = @YES;
+            if (t & UIAccessibilityTraitHeader) n[@"heading"] = @YES;
+            if ([n[@"type"] isEqual:@"Switch"]) n[@"checked"] = @([n[@"value"] isEqual:@"1"]);
+            if ([n[@"type"] hasSuffix:@"Field"] || [n[@"type"] isEqual:@"TextView"]) n[@"editable"] = @YES;
+            if ([e isKindOfClass:UITextField.class]) n[@"placeholder"] = words([e placeholder]);
+            if ([e isKindOfClass:UIResponder.class] && [e isFirstResponder]) n[@"focused"] = @YES;
+        } else if ([e isKindOfClass:UIScrollView.class]) {
+            UIScrollView *s = e; UIEdgeInsets i = s.adjustedContentInset;
+            if (s.contentOffset.y > 1 - i.top) n[@"hiddenContentAbove"] = @YES;
+            if (s.contentOffset.y + s.bounds.size.height - i.bottom < s.contentSize.height - 1) n[@"hiddenContentBelow"] = @YES;
+            n[@"scrollable"] = @YES;
+        }
+        if ([e respondsToSelector:@selector(accessibilityIdentifier)]) n[@"identifier"] = words([e accessibilityIdentifier]);
+        if ([n[@"identifier"] isEqual:@"BackButton"]) { n[@"type"] = @"Button"; n[@"label"] = n[@"label"] ?: @"Back"; }
+        parent = to.count;
+        [to addObject:n];
+        if (leaf) return;
+    }
+    NSArray *all = parts(e);
+    // What is modal hides what is beside it.
+    for (id x in all.reverseObjectEnumerator) if ([x respondsToSelector:@selector(accessibilityViewIsModal)] && [x accessibilityViewIsModal]) { all = @[x]; break; }
+    for (id x in all) describe(x, parent, depth + 1, to, seen);
+}
+
+/** Sends the elements on the screen, those of the accessibility of the app, as JSON. */
+static void sendTree(void) {
+    if (!describing) {
+        describing = YES;
+        void *ax = dlopen("/usr/lib/libAccessibility.dylib", RTLD_NOW);
+        for (NSString *name in @[@"_AXSApplicationAccessibilitySetEnabled", @"_AXSSetAutomationEnabled"]) {
+            void (*enable)(int) = dlsym(ax, name.UTF8String);
+            if (enable) enable(1);
+        }
+        // SwiftUI makes its elements once it knows.
+        dispatch_after(dispatch_time(DISPATCH_TIME_NOW, 500 * NSEC_PER_MSEC), dispatch_get_main_queue(), ^{ sendTree(); });
+        return;
+    }
+    NSDictionary *info = NSBundle.mainBundle.infoDictionary;
+    NSMutableArray *all = [NSMutableArray arrayWithObject:[@{
+        @"index": @0, @"depth": @0, @"type": @"Application", @"label": info[@"CFBundleDisplayName"] ?: info[@"CFBundleName"] ?: @"",
+        @"rect": @{@"x": @0, @"y": @0, @"width": @(size.width), @"height": @(size.height)}, @"enabled": @YES,
+    } mutableCopy]];
+    NSHashTable *seen = [NSHashTable hashTableWithOptions:NSPointerFunctionsObjectPointerPersonality];
+    if (away == UIApplicationStateActive) for (CAContext *c in visibleContexts()) {
+        UIWindow *w = windowOf(c);
+        if (!w || [w isKindOfClass:NSClassFromString(@"SimulatorStatusBarWindow")]) continue;
+        UIViewController *top = w.rootViewController;
+        while (top.presentedViewController && !top.presentedViewController.isBeingDismissed) top = top.presentedViewController;
+        describe(top != w.rootViewController && top.viewIfLoaded.window == w ? top.view : w, 0, 0, all, seen);
+    }
+    NSData *json = [NSJSONSerialization dataWithJSONObject:@{
+        @"app": all[0][@"label"], @"bundle": NSBundle.mainBundle.bundleIdentifier ?: @"", @"active": away == UIApplicationStateActive ? @YES : @NO, @"nodes": all,
+    } options:0 error:nil];
+    xpc_object_t r = message("tree", NULL);
+    xpc_dictionary_set_data(r, "json", json.bytes, json.length);
+    xpc_connection_send_message(mac(), r);
+}
+
 static void received(xpc_object_t m) {
     const char *kind = xpc_dictionary_get_string(m, "kind"), *name = xpc_dictionary_get_string(m, "name");
     if (!kind) return;
@@ -998,6 +1124,8 @@ static void received(xpc_object_t m) {
     else if ([k isEqual:@"open"]) {
         NSURL *url = [NSURL URLWithString:text];
         if (url) [UIApplication.sharedApplication.delegate application:UIApplication.sharedApplication openURL:url options:@{}];
+    } else if ([k isEqual:@"tree"]) {
+        sendTree();
     } else if ([k isEqual:@"leave"]) {
         leave(YES);
     } else if ([k isEqual:@"windows"]) {

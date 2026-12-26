@@ -93,11 +93,11 @@ object OwnSimulator {
 
     /**
      * The zsh function `run` that builds the scheme with Xcode, then runs the app on [device] until it ends, with its
-     * output. It returns the status of the app.
+     * output. It returns the status of the app, which keeps its files in a folder of [data].
      */
     fun runFunction(
         directory: String, device: String, port: Int, xcodeProject: String, scheme: String, configuration: String,
-        derivedData: String, buildLock: String,
+        derivedData: String, buildLock: String, data: String = "$derivedData/simulator-data",
     ): String = """
         run() {
           echo ${quote("Building $scheme…")}
@@ -109,7 +109,7 @@ object OwnSimulator {
           app=${'$'}(ls -td ${quote(derivedData)}/Build/Products/${quote(configuration)}-iphonesimulator/*.app 2>/dev/null | grep -v -- '-Runner.app${'$'}' | head -1)
           [[ -z ${'$'}app ]] && { echo "The build produced no app"; return 1; }
           ${quote("$directory/SimulatorHost")} newest ${quote("$directory/SimulatorDevice.dylib")} "${'$'}app" --device ${quote(device)} \
-            --data ${quote("$derivedData/simulator-data")}/${'$'}{app:t:r} --serve $port </dev/null 2>&1 \
+            --data ${quote(data)}/${'$'}{app:t:r} --serve $port </dev/null 2>&1 \
             | grep --line-buffered -vE 'is implemented in both|nwi_state: registration failed|Unable to bootstrap_check_in|simulator graphics quality override'
           return ${'$'}{pipestatus[1]}
         }

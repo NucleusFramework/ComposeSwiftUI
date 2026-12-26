@@ -13,7 +13,7 @@
 //
 // Commands on the standard input, one per line: `tap x y`, `drag x y x y [ms]`, `text …`, `backspace`,
 // `style light|dark`, `rotate portrait|landscape|left|right`, `fold open|closed`, `textsize L|XXL|AccessibilityM…`, `slow on|off`,
-// `shake`, `home`, `back`, `device <name>`, `open <url>`, `screenshot <path>`, `record <folder> <ms>`, `windows` (the views),
+// `shake`, `home`, `back`, `device <name>`, `open <url>`, `screenshot <path>`, `record <folder> <ms>`, `windows` (the views), `tree` (the elements),
 // `wait <ms>`, `quit`.
 //
 // With `--serve`, the screen is in an IDE instead of a window, over a connection to 127.0.0.1:<port>, in the protocol of the
@@ -772,6 +772,11 @@ static void received(xpc_object_t m) {
         else if (headless) release(i);
         else if (shown >= 0 && of == frames && shown != i) release(shown);
         shown = i; of = frames;
+    } else if ([kind isEqual:@"tree"]) {
+        size_t n = 0; const void *bytes = xpc_dictionary_get_data(m, "json", &n);
+        NSData *json = [NSData dataWithBytes:bytes length:n]; int to = viewer;
+        if (to >= 0) dispatch_async(sender, ^{ sendToViewer(to, 4, json); });
+        else { printf("tree %.*s\n", (int)n, (const char *)bytes); fflush(stdout); }
     } else if ([kind isEqual:@"screenshot"] && [copying isEqual:@(xpc_dictionary_get_string(m, "name"))]) {
         NSData *png = [NSData dataWithContentsOfFile:copying];
         if (png) { [NSPasteboard.generalPasteboard clearContents]; [NSPasteboard.generalPasteboard setData:png forType:NSPasteboardTypePNG]; }
@@ -1013,7 +1018,7 @@ static void run(NSString *line) {
         else if ([w[0] isEqual:@"back"] == (absent != nil)) [w[0] isEqual:@"lock"] ? [view lock:nil] : [view home:nil];
     });
     else if (!headless && [w[0] isEqual:@"textsize"] && [textSizes() containsObject:rest]) dispatch_sync(dispatch_get_main_queue(), ^{ [view resizeText:tagged([NSMenuItem new], [textSizes() indexOfObject:rest])]; });
-    else if ([@[@"text", @"backspace", @"style", @"rotate", @"fold", @"textsize", @"slow", @"shake", @"home", @"back", @"open", @"windows"] containsObject:w[0]]) tell(message(w[0].UTF8String, rest));
+    else if ([@[@"text", @"backspace", @"style", @"rotate", @"fold", @"textsize", @"slow", @"shake", @"home", @"back", @"open", @"windows", @"tree"] containsObject:w[0]]) tell(message(w[0].UTF8String, rest));
     else if (line.length) fprintf(stderr, "unknown command: %s\n", line.UTF8String);
 }
 
