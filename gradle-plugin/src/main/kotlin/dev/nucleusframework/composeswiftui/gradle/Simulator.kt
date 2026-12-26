@@ -12,6 +12,7 @@ import org.gradle.api.tasks.Optional
 import org.gradle.api.tasks.TaskAction
 import org.gradle.work.DisableCachingByDefault
 import java.io.File
+import java.io.RandomAccessFile
 import java.security.MessageDigest
 import kotlin.concurrent.thread
 
@@ -77,17 +78,13 @@ abstract class RunComposeSwiftUISimulatorTask : DefaultTask() {
     @TaskAction
     fun run() {
         if (style.get() !in setOf("light", "dark")) throw GradleException("Compose SwiftUI: simulatorStyle is \"light\" or \"dark\", not \"${style.get()}\"")
-        if (!System.getProperty("os.name").startsWith("Mac")) throw GradleException("Compose SwiftUI: the simulator only runs on a Mac")
-        if (System.getProperty("os.arch") != "aarch64") throw GradleException("Compose SwiftUI: the simulator needs a Mac with Apple silicon")
         val work = workDirectory.get().asFile.apply { mkdirs() }
-        val root = runtimeRoot(exec(work, "xcrun", "simctl", "list", "runtimes", "-j"))
-            ?: throw GradleException("Compose SwiftUI: Xcode has no iOS simulator runtime. Install one in Xcode > Settings > Components.")
-        val (host, library) = compile(work)
+        val simulator = MacSimulator.install()
         val bundle = app.orNull?.let(::File) ?: build(work)
         if (!bundle.resolve("Info.plist").isFile) throw GradleException("Compose SwiftUI: not an iOS app: $bundle")
 
         val command = buildList {
-            addAll(listOf(host.path, root, library.path, bundle.path, "--device", device.get(), "--style", style.get()))
+            addAll(simulator.command(bundle, device.get()) + listOf("--style", style.get()))
             addAll(listOf("--data", work.resolve("data/${bundle.nameWithoutExtension}").path))
             language.orNull?.let { addAll(listOf("--language", it)) }
             if (headless.get()) add("--headless")
@@ -117,32 +114,6 @@ abstract class RunComposeSwiftUISimulatorTask : DefaultTask() {
         }
     }
 
-    /** The two programs of the simulator, for this Xcode: `clang` takes a few seconds, once per version. */
-    private fun compile(work: File): Pair<File, File> {
-        val sources = SOURCES.associateWith { name ->
-            RunComposeSwiftUISimulatorTask::class.java.classLoader.getResourceAsStream("$RESOURCES/$name")!!.use { it.readBytes() }
-        }
-        val digest = MessageDigest.getInstance("SHA-256")
-        sources.values.forEach(digest::update)
-        digest.update(exec(work, "xcodebuild", "-version").toByteArray())
-        val directory = work.resolve("host-" + digest.digest().joinToString("") { "%02x".format(it) }.take(16))
-        val host = directory.resolve("SimulatorHost")
-        val library = directory.resolve("SimulatorDevice.dylib")
-        if (host.isFile && library.isFile) return host to library
-        work.listFiles { file -> file.name.startsWith("host-") }?.forEach { it.deleteRecursively() }
-        directory.mkdirs()
-        sources.forEach { (name, bytes) -> directory.resolve(name).writeBytes(bytes) }
-        val quiet = arrayOf("-fobjc-arc", "-fmodules", "-O1", "-w")
-        exec(
-            directory, "xcrun", "--sdk", "iphonesimulator", "clang", "-dynamiclib", *quiet, "-target", "arm64-apple-ios18.0-simulator",
-            "-undefined", "dynamic_lookup", "SimulatorDevice.m", *frameworks("UIKit", "Metal", "QuartzCore", "IOSurface"), "-o", library.name,
-        )
-        exec(directory, "xcrun", "--sdk", "macosx", "clang", *quiet, "SimulatorHost.m", *frameworks("Cocoa", "Metal", "QuartzCore", "IOSurface"), "-o", host.name)
-        return host to library
-    }
-
-    private fun frameworks(vararg names: String) = names.flatMap { listOf("-framework", it) }.toTypedArray()
-
     /** Builds the app of the Xcode project for the simulator, in a folder of this task: Xcode's own builds are left alone. */
     private fun build(work: File): File {
         val project = xcodeProject.orNull?.let(::File) ?: findXcodeProject(searchDirectory.get().asFile)
@@ -167,22 +138,104 @@ abstract class RunComposeSwiftUISimulatorTask : DefaultTask() {
 
     private fun exec(directory: File, vararg command: String): String {
         logger.info(command.joinToString(" "))
-        val process = ProcessBuilder(*command).directory(directory).redirectErrorStream(true)
-            .apply { forgetXcodeBuild(environment()) }
-            .start()
-        try {
-            process.outputStream.close()
-            val output = process.inputStream.bufferedReader().readText()
-            if (process.waitFor() != 0) throw GradleException("Compose SwiftUI: `${command.take(3).joinToString(" ")}` failed:\n$output")
-            return output
-        } finally {
-            process.destroy()
+        return runTool(directory, *command)
+    }
+}
+
+/** The simulator of this Mac: an app for the iOS Simulator run as a plain process, by `SimulatorHost.m` and `SimulatorDevice.m`. */
+internal class MacSimulator private constructor(private val runtime: String, private val host: File, private val library: File) {
+    /** Runs [app] on [device], a device of Xcode by name. */
+    fun command(app: File, device: String): List<String> = listOf(host.path, runtime, library.path, app.path, "--device", device)
+
+    companion object {
+        private const val RESOURCES = "dev/nucleusframework/composeswiftui/simulator"
+        private val SOURCES = listOf("SimulatorDevice.m", "SimulatorHost.m")
+        private val DEVICE_TYPES = File("/Library/Developer/CoreSimulator/Profiles/DeviceTypes")
+        const val DEFAULT_DEVICE = "iPhone 17"
+
+        /** Compiles the two programs for this Xcode, once per version: `clang` takes a few seconds. All projects share them. */
+        fun install(): MacSimulator {
+            if (!System.getProperty("os.name").startsWith("Mac")) throw GradleException("Compose SwiftUI: the simulator only runs on a Mac")
+            if (System.getProperty("os.arch") != "aarch64") throw GradleException("Compose SwiftUI: the simulator needs a Mac with Apple silicon")
+            val shared = File(System.getProperty("user.home"), ".compose-swiftui/simulator").apply { mkdirs() }
+            val runtime = runtimeRoot(runTool(shared, "xcrun", "simctl", "list", "runtimes", "-j"))
+                ?: throw GradleException("Compose SwiftUI: Xcode has no iOS simulator runtime. Install one in Xcode > Settings > Components.")
+            val sources = SOURCES.associateWith { name ->
+                MacSimulator::class.java.classLoader.getResourceAsStream("$RESOURCES/$name")!!.use { it.readBytes() }
+            }
+            val digest = MessageDigest.getInstance("SHA-256")
+            sources.values.forEach(digest::update)
+            digest.update(runTool(shared, "xcodebuild", "-version").toByteArray())
+            val directory = shared.resolve(digest.digest().joinToString("") { "%02x".format(it) }.take(16))
+            val host = directory.resolve("SimulatorHost")
+            val library = directory.resolve("SimulatorDevice.dylib")
+            // Several builds can need it at once: whole, or not there.
+            RandomAccessFile(shared.resolve("lock"), "rw").channel.use { channel ->
+                synchronized(this) {
+                    channel.lock().use {
+                        if (!host.isFile || !library.isFile) compile(directory, sources, host, library)
+                    }
+                }
+            }
+            return MacSimulator(runtime, host, library)
+        }
+
+        private fun compile(directory: File, sources: Map<String, ByteArray>, host: File, library: File) {
+            directory.mkdirs()
+            sources.forEach { (name, bytes) -> directory.resolve(name).writeBytes(bytes) }
+            val quiet = arrayOf("-fobjc-arc", "-fmodules", "-O1", "-w")
+            runTool(
+                directory, "xcrun", "--sdk", "iphonesimulator", "clang", "-dynamiclib", *quiet, "-target", "arm64-apple-ios18.0-simulator",
+                "-undefined", "dynamic_lookup", "SimulatorDevice.m", *frameworks("UIKit", "Metal", "QuartzCore", "IOSurface"), "-o", library.name,
+            )
+            runTool(directory, "xcrun", "--sdk", "macosx", "clang", *quiet, "SimulatorHost.m", *frameworks("Cocoa", "Metal", "QuartzCore", "IOSurface"), "-o", host.name)
+        }
+
+        private fun frameworks(vararg names: String) = names.flatMap { listOf("-framework", it) }.toTypedArray()
+
+        /**
+         * The device of Xcode called [wanted]: by its name, its [fileName], or the name or UDID of a simulator of that model.
+         * Without one, [DEFAULT_DEVICE], or the newest iPhone of an Xcode that doesn't have it.
+         */
+        fun device(wanted: String?): String {
+            val names = DEVICE_TYPES.list().orEmpty().filter { it.endsWith(".simdevicetype") }.map { it.removeSuffix(".simdevicetype") }
+            return chooseDevice(wanted, names) { runTool(DEVICE_TYPES, "xcrun", "simctl", "list", "devices", "-j") }
         }
     }
+}
 
-    private companion object {
-        const val RESOURCES = "dev/nucleusframework/composeswiftui/simulator"
-        val SOURCES = listOf("SimulatorDevice.m", "SimulatorHost.m")
+/** The device [name] in the names of files, which the IDE also writes in shell commands: `iPad-mini-A17-Pro`. */
+internal fun fileName(name: String) = name.split(Regex("[^A-Za-z0-9]+")).filter(String::isNotEmpty).joinToString("-")
+
+/** See [MacSimulator.device]; [simulators] is the output of `simctl list devices -j`, asked for when no name matches. */
+internal fun chooseDevice(wanted: String?, names: List<String>, simulators: () -> String): String {
+    if (wanted == null) {
+        return names.firstOrNull { it == MacSimulator.DEFAULT_DEVICE }
+            ?: names.mapNotNull { name -> Regex("""iPhone (\d+)""").matchEntire(name)?.let { it.groupValues[1].toInt() to name } }.maxByOrNull { it.first }?.second
+            ?: throw GradleException("Compose SwiftUI: Xcode has no iPhone. Install an iOS runtime in Xcode > Settings > Components.")
+    }
+    names.firstOrNull { it.equals(wanted, ignoreCase = true) }?.let { return it }
+    names.firstOrNull { fileName(it) == wanted }?.let { return it }
+    val json = simulators()
+    val devices = (JsonSlurper().parseText(json.substring(json.indexOf('{').coerceAtLeast(0))) as Map<*, *>)["devices"] as? Map<*, *>
+    val type = devices.orEmpty().values.flatMap { it as List<*> }.filterIsInstance<Map<*, *>>()
+        .lastOrNull { it["name"] == wanted || it["udid"] == wanted }?.get("deviceTypeIdentifier")?.toString()?.substringAfterLast('.')
+    // `iPhone-18-Pro` for `iPhone 18 Pro`.
+    return names.firstOrNull { type != null && fileName(it) == fileName(type) }
+        ?: throw GradleException("Compose SwiftUI: Xcode has no device \"$wanted\". It has: ${names.filter { it.startsWith("iP") }.sorted().joinToString()}")
+}
+
+private fun runTool(directory: File, vararg command: String): String {
+    val process = ProcessBuilder(*command).directory(directory).redirectErrorStream(true)
+        .apply { forgetXcodeBuild(environment()) }
+        .start()
+    try {
+        process.outputStream.close()
+        val output = process.inputStream.bufferedReader().readText()
+        if (process.waitFor() != 0) throw GradleException("Compose SwiftUI: `${command.take(3).joinToString(" ")}` failed:\n$output")
+        return output
+    } finally {
+        process.destroy()
     }
 }
 

@@ -57,6 +57,11 @@ kotlin {
     compilerOptions.jvmTarget.set(JvmTarget.JVM_25)
 }
 
+// The simulator of Compose SwiftUI, built on the Mac from its sources, which are the Gradle plugin's.
+tasks.processResources {
+    from("../gradle-plugin/src/main/resources") { include("dev/nucleusframework/composeswiftui/simulator/**") }
+}
+
 intellijPlatform {
     pluginConfiguration {
         ideaVersion { sinceBuild = "262" }

@@ -59,9 +59,9 @@ abstract class ComposeSwiftUIExtension {
     abstract val libraryVersion: Property<String>
 
     /**
-     * Simulator (name or UDID) used by `renderComposeSwiftUIPreviews`, or `"mac"` to render on this Mac. Default: a
-     * simulator of its own, `Compose SwiftUI Previews` (created like the booted iPhone), booted in the background so
-     * the app's stays free; the Mac in a module without an iOS simulator target.
+     * Device of Xcode used by `renderComposeSwiftUIPreviews`, by name (or a simulator of that model, by name or UDID), or
+     * `"mac"` to render on this Mac. No simulator is booted. Default: `iPhone 17`; the Mac in a module without an iOS
+     * simulator target.
      */
     abstract val previewDevice: Property<String>
 
@@ -237,7 +237,7 @@ class ComposeSwiftUIPlugin : Plugin<Project> {
             val rootDir = project.rootDir
             val projectDir = project.projectDir
             task.group = "compose swiftui"
-            task.description = "Renders the @Preview composables to PNG on the iOS simulator or the Mac."
+            task.description = "Renders the @Preview composables to PNG with the SwiftUI of iOS or of the Mac."
             task.dependsOn(platforms.map { listOfNotNull(it.ios?.linkTaskProvider, it.mac?.linkTaskProvider) })
             task.frameworkDirectory.set(project.layout.dir(framework.map { it.outputFile }))
             task.frameworkName.set(framework.map { it.baseName })

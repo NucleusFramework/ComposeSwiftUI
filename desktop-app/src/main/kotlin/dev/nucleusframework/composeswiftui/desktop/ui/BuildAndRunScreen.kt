@@ -3,6 +3,7 @@ package dev.nucleusframework.composeswiftui.desktop.ui
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -20,6 +21,8 @@ import androidx.compose.material.icons.outlined.DeleteOutline
 import androidx.compose.material.icons.outlined.PlayArrow
 import androidx.compose.material.icons.outlined.Stop
 import androidx.compose.material3.Button
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -41,7 +44,12 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import dev.nucleusframework.composeswiftui.desktop.core.DesktopState
+import dev.nucleusframework.composeswiftui.desktop.core.MacHosts
+import dev.nucleusframework.composeswiftui.desktop.core.Simulator
+import dev.nucleusframework.composeswiftui.desktop.core.Simulators
 import java.io.File
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 
 @Composable
 fun BuildAndRunScreen(state: DesktopState) {
@@ -54,11 +62,17 @@ fun BuildAndRunScreen(state: DesktopState) {
     }
     var scheme by remember(firstXcode) { mutableStateOf(firstXcode?.nameWithoutExtension.orEmpty()) }
     var config by remember { mutableStateOf("Debug") }
-    var simulator by remember { mutableStateOf("") }
+    var simulator by remember { mutableStateOf<Simulator?>(null) }
+    var simulators by remember { mutableStateOf(emptyList<Simulator>()) }
+    var choosing by remember { mutableStateOf(false) }
     var gradleTasks by remember { mutableStateOf(":shared:compileKotlinIosSimulatorArm64") }
     var gradleArgs by remember { mutableStateOf("") }
     val logState = rememberLazyListState()
 
+    LaunchedEffect(Unit) {
+        val shell = MacHosts.shell() ?: return@LaunchedEffect
+        simulators = withContext(Dispatchers.IO) { runCatching { Simulators(shell).list() }.getOrDefault(emptyList()) }
+    }
     LaunchedEffect(state.buildLogs.size) {
         if (state.buildLogs.isNotEmpty()) logState.animateScrollToItem(state.buildLogs.lastIndex)
     }
@@ -85,17 +99,19 @@ fun BuildAndRunScreen(state: DesktopState) {
                         OutlinedTextField(value = scheme, onValueChange = { scheme = it }, label = { Text("Scheme") }, singleLine = true, modifier = Modifier.weight(1f))
                         OutlinedTextField(value = config, onValueChange = { config = it }, label = { Text("Config") }, singleLine = true, modifier = Modifier.width(110.dp))
                     }
-                    OutlinedTextField(
-                        value = simulator,
-                        onValueChange = { simulator = it },
-                        label = { Text("Simulator (optional name/UDID)") },
-                        singleLine = true,
-                        modifier = Modifier.fillMaxWidth(),
-                    )
+                    Box {
+                        OutlinedButton(onClick = { choosing = true }, modifier = Modifier.fillMaxWidth()) {
+                            Text("Simulator: ${simulator ?: "Xcode's booted one, or its first iPhone"}")
+                        }
+                        DropdownMenu(expanded = choosing, onDismissRequest = { choosing = false }) {
+                            DropdownMenuItem(text = { Text("Xcode's booted one, or its first iPhone") }, onClick = { simulator = null; choosing = false })
+                            SimulatorItems(simulators) { simulator = it; choosing = false }
+                        }
+                    }
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         if (!state.isRunningIosApp) {
                             Button(
-                                onClick = { state.runIosApp(xcodeProject, scheme, config, simulator) },
+                                onClick = { state.runIosApp(xcodeProject, scheme, config, simulator?.udid.orEmpty()) },
                                 enabled = root != null && xcodeProject.isNotBlank(),
                             ) {
                                 Icon(Icons.Outlined.PlayArrow, null)

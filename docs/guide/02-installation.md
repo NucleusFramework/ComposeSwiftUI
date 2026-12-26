@@ -134,7 +134,7 @@ composeSwiftUI {
     syncRendererOnBuild = true
     // Build type of the frameworks of assembleComposeSwiftUIPackage. Default: "release".
     packageBuildType = "release"
-    // Simulator used to render previews in the IDE. Default: the booted one, else the first iPhone.
+    // Device used to render previews in the IDE. Default: iPhone 17.
     previewDevice = "iPhone 17 Pro"
     // Asset catalogs the previews use (named colors and images). Default: the .xcassets of the app's sources.
     previewAssetCatalogs.from("../iosApp/iosApp/Assets.xcassets")

@@ -1,5 +1,5 @@
-// Host app run by the `renderComposeSwiftUIPreviews` Gradle task, on the iOS simulator or on the Mac. It stays running
-// between renders: it watches a request file (written by the task, or by the IDE for live literal edits), renders a
+// Host app run by the `renderComposeSwiftUIPreviews` Gradle task as a process of the Mac, an app of iOS in the
+// plugin's simulator or one of the Mac. It stays running between renders, half an hour at most without one: it watches a request file (written by the task, or by the IDE for live literal edits), renders a
 // batch of previews at once, each in its own window, and writes `<output>/<key>.png` as soon as a preview stops
 // changing, with `<key>.layout.json` (the frame and source of every view, for the IDE's click-to-code). The task
 // relaunches it when the app changes. Interactive requests run a live preview streamed to the IDE
@@ -135,7 +135,7 @@ enum Host {
     /// Serves requests until the app is terminated: each new `seq` is rendered, its output in its response file.
     @MainActor
     static func serve() async {
-        // Only the foreground app of a simulator renders: the state tells the caller to activate the host again.
+        // Only a foreground app renders: the state tells the caller when the host isn't.
         func writeState(active: Bool) {
             guard let statePath else { return }
             try? "{\"pid\": \(getpid()), \"active\": \(active)}".write(toFile: statePath, atomically: true, encoding: .utf8)
@@ -143,9 +143,17 @@ enum Host {
         writeState(active: true)
         PreviewHostPlatform.observeActivity(writeState)
         var last: Int64 = -1
+        var lastUse = Date()
         while true {
+            if InteractiveSession.current != nil { lastUse = Date() }
+            // Nobody can reach a host whose state is gone (a `clean`), and one nobody uses holds memory for nothing.
+            if let statePath, !FileManager.default.fileExists(atPath: statePath) || Date().timeIntervalSince(lastUse) > 30 * 60 {
+                try? FileManager.default.removeItem(atPath: statePath)
+                exit(0)
+            }
             if let request = readRequest(), request.seq != last {
                 last = request.seq
+                defer { lastUse = Date() }
                 // Kotlin's uncaught exception message goes to stderr: into the response too.
                 freopen(request.response, "w", stdout)
                 setvbuf(stdout, nil, _IOLBF, 0)

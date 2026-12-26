@@ -11,19 +11,25 @@ import com.intellij.execution.configurations.RunConfigurationBase
 import com.intellij.execution.configurations.RunConfigurationOptions
 import com.intellij.execution.configurations.RunProfileState
 import com.intellij.execution.process.KillableColoredProcessHandler
+import com.intellij.execution.process.ProcessEvent
 import com.intellij.execution.process.ProcessHandler
+import com.intellij.execution.process.ProcessListener
 import com.intellij.execution.process.ProcessTerminatedListener
 import com.intellij.execution.runners.ExecutionEnvironment
 import com.intellij.openapi.options.SettingsEditor
 import com.intellij.openapi.project.Project
 import com.intellij.openapi.project.guessProjectDir
 import com.intellij.openapi.ui.DialogPanel
+import com.intellij.openapi.util.Key
 import com.intellij.openapi.wm.ToolWindowManager
 import com.intellij.ui.dsl.builder.AlignX
 import com.intellij.ui.dsl.builder.panel
 import dev.nucleusframework.composeswiftui.idea.remote.MacHosts
+import dev.nucleusframework.composeswiftui.idea.remote.Simulators
 import dev.nucleusframework.composeswiftui.idea.remote.quote
+import dev.nucleusframework.composeswiftui.simulator.OwnSimulator
 import java.io.File
+import java.net.ServerSocket
 import javax.swing.JComponent
 import javax.swing.JTextField
 
@@ -82,6 +88,7 @@ internal class IosRunState(private val configuration: IosRunConfiguration, envir
         val options = configuration.options
         val shell = MacHosts.shell() ?: throw ExecutionException(MacHosts.NO_MAC)
         val base = project.guessProjectDir()?.path ?: throw ExecutionException("The project has no directory")
+        var processHandler: ProcessHandler? = null
         val xcodeProject = options.xcodeProject.orEmpty().ifEmpty { throw ExecutionException("Set the Xcode project in the run configuration") }
         val local = File(xcodeProject).takeIf { it.isAbsolute }?.path ?: File(base, xcodeProject).path
         // The project is synchronized from its directory (or its Git repository), so the app's Gradle build is there too.
@@ -98,7 +105,15 @@ internal class IosRunState(private val configuration: IosRunConfiguration, envir
 
         // One script on the Mac: pick the simulator, build, install, launch with the app's output here. It stops (with
         // the app) when this side closes its input: the Stop button, even over SSH.
-        val script = """
+        val own = simulator.takeIf(OwnSimulator::isOwn)?.let { id ->
+            OwnSimulator.Running(ServerSocket(0).use { it.localPort }, OwnSimulator.deviceOf(id)) { processHandler?.destroyProcess() }
+        }
+        val installed = try {
+            if (own == null) null else Simulators(shell).installOwn()
+        } catch (e: IllegalStateException) {
+            throw ExecutionException(e.message)
+        }
+        val runOnXcodes = """
             run() {
               udid=${quote(simulator)}
               if [[ -n ${'$'}udid && ! ${'$'}udid =~ ^[0-9A-F-]{36}${'$'} ]]; then
@@ -125,11 +140,18 @@ internal class IosRunState(private val configuration: IosRunConfiguration, envir
               echo "${'$'}udid ${'$'}bundle" > ${quote("$derivedData/running")}
               xcrun simctl launch --console-pty --terminate-running-process ${'$'}udid ${'$'}bundle
             }
+        """.trimIndent()
+        val run = if (own == null) runOnXcodes else {
+            OwnSimulator.runFunction(installed!!, own.device, own.port, path, scheme, configurationName, derivedData, buildLock)
+        }
+        val script = run + "\n" + """
             rm -f ${quote("$derivedData/running")}
             # The watcher reads this side's input explicitly: a background job's own input is /dev/null.
             exec 3<&0
             ( cat <&3 >/dev/null 2>&1
               read -r udid bundle < ${quote("$derivedData/running")} && xcrun simctl terminate ${'$'}udid ${'$'}bundle
+              # Leaves the app as Home does, for it to save what it has to.
+              pkill -f ${quote("[S]imulatorHost .*--data $derivedData/")} && sleep 3
               pkill -f ${quote("xcodebuild .*-derivedDataPath $derivedData")}
               pkill -P ${'$'}${'$'} ) </dev/null >/dev/null 2>&1 &
             watcher=${'$'}!
@@ -145,6 +167,20 @@ internal class IosRunState(private val configuration: IosRunConfiguration, envir
         val process = shell.start("mkdir -p ${quote(derivedData)} ${quote(File(buildLock).parent)} && $script")
         val handler = KillableColoredProcessHandler(process, GeneralCommandLine("xcodebuild").commandLineString)
         ProcessTerminatedListener.attach(handler)
+        processHandler = handler
+        if (own != null) {
+            handler.addProcessListener(object : ProcessListener {
+                private val line = StringBuilder()
+                override fun onTextAvailable(event: ProcessEvent, outputType: Key<*>) {
+                    // The text comes in pieces of lines.
+                    line.append(event.text)
+                    if ('\n' !in event.text) return
+                    OwnSimulator.heard(line.toString(), own)
+                    line.clear()
+                }
+                override fun processTerminated(event: ProcessEvent) = OwnSimulator.ended(own)
+            })
+        }
         // The app is on the simulator: show it.
         ToolWindowManager.getInstance(project).invokeLater {
             ToolWindowManager.getInstance(project).getToolWindow("iOS Simulator")?.show()
@@ -177,7 +213,7 @@ private class IosRunSettingsEditor : SettingsEditor<IosRunConfiguration>() {
         row("Xcode project:") { cell(xcodeProject).align(AlignX.FILL).comment("The .xcodeproj or .xcworkspace, relative to the project") }
         row("Scheme:") { cell(scheme).align(AlignX.FILL) }
         row("Configuration:") { cell(configuration).align(AlignX.FILL) }
-        row("Simulator:") { cell(simulator).align(AlignX.FILL).comment("Name or UDID; empty: the booted one, else the first iPhone") }
+        row("Simulator:") { cell(simulator).align(AlignX.FILL).comment("Name or UDID; empty: the booted one, else the first iPhone. The one picked in the toolbar comes first") }
         row { comment("Runs on the remote Mac set in Settings › Tools › Compose SwiftUI Previews when the IDE is not on a Mac.") }
     }
 }

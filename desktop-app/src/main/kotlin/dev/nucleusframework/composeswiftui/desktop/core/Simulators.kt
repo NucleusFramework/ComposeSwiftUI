@@ -1,6 +1,7 @@
 package dev.nucleusframework.composeswiftui.desktop.core
 
 import com.google.gson.JsonParser
+import dev.nucleusframework.composeswiftui.simulator.OwnSimulator
 import java.net.ServerSocket
 import java.security.MessageDigest
 import java.util.Base64
@@ -11,12 +12,35 @@ import java.util.concurrent.TimeUnit
 data class Simulator(val udid: String, val name: String, val runtime: String, val state: String) {
     val booted: Boolean get() = state == "Booted"
 
-    override fun toString(): String = "$name ($runtime)" + if (booted) " — booted" else ""
+    /** One of [OwnSimulator]'s, not of Xcode's: never booted, it is there while an app runs on it. */
+    val own: Boolean get() = OwnSimulator.isOwn(udid)
+
+    override fun toString(): String = "$name ($runtime)" + if (!booted) "" else if (own) " — running" else " — booted"
 }
 
 /** Manages iOS simulators through `xcrun simctl` and the native helpers (`simbutton`, `simstream`). */
 class Simulators(private val shell: MacShell) {
+    /** Xcode's simulators, the booted ones first, then the devices of [OwnSimulator]; before them all, the one an app of this IDE runs on. */
     fun list(): List<Simulator> {
+        val own = own()
+        // One of the two can fail: the other is still there to choose.
+        val apple = runCatching { apple() }.getOrElse { if (own.isEmpty()) throw it else emptyList() }
+        return own.filter { it.booted } + apple + own.filter { !it.booted }
+    }
+
+    private fun own(): List<Simulator> {
+        val running = OwnSimulator.running?.device
+        val devices = runCatching { OwnSimulator.devices(run = ::run) }.getOrDefault(emptyList())
+        return (devices + listOfNotNull(running)).distinct()
+            .map { Simulator(OwnSimulator.id(it), it, OwnSimulator.RUNTIME, if (it == running) "Booted" else "Shutdown") }
+    }
+
+    /** Builds [OwnSimulator] on the Mac on first use; its folder there. */
+    fun installOwn(): String = OwnSimulator.install(::run)
+
+    private fun run(command: String, input: ByteArray?) = shell.run(command, input, timeoutSeconds = 120).let { it.exitCode to it.output }
+
+    private fun apple(): List<Simulator> {
         val result = shell.run("xcrun simctl list devices available -j", timeoutSeconds = 60)
         if (!result.success) error(result.output.trim())
         val start = result.output.indexOf('{')
@@ -112,15 +136,15 @@ private fun installButtonHelper(shell: MacShell): String {
 /** Streams a booted simulator screen over loopback TCP (forwarded over SSH when using a remote Mac). */
 class SimulatorStream private constructor(
     val port: Int,
-    private val process: Process,
+    private val process: Process?,
     private val forward: AutoCloseable,
 ) : AutoCloseable {
-    val isAlive: Boolean get() = process.isAlive
+    val isAlive: Boolean get() = process?.isAlive ?: (OwnSimulator.running?.port == port)
 
     override fun close() {
         runCatching { forward.close() }
-        runCatching { process.outputStream.close() }
-        process.destroy()
+        runCatching { process?.outputStream?.close() }
+        process?.destroy()
     }
 
     companion object {
@@ -139,6 +163,9 @@ class SimulatorStream private constructor(
             if (!result.success) error("Couldn't build the simulator streamer on the Mac:\n${result.output}")
             return binary
         }
+
+        /** The screen of the app running on [OwnSimulator], which serves it itself. */
+        fun attach(shell: MacShell, app: OwnSimulator.Running) = SimulatorStream(app.port, null, shell.forward(app.port))
 
         fun start(shell: MacShell, udid: String): SimulatorStream {
             val binary = install(shell)

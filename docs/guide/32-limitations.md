@@ -137,7 +137,7 @@ collections and key paths. In Kotlin, they take Kotlin lists and lambdas: a loop
   lists need `LazyForEach`. See [Performance](performance.md).
 - **Pixel parity.** On iOS, 2 of the 50 benchmark screens differ from plain SwiftUI by less than a pixel (one SF
   Symbol, and a search field placeholder after updates).
-- **IDE previews** render on the iOS simulator only, need Xcode and macOS, and the IDE plugin is installed from disk
+- **IDE previews** render with the SwiftUI of iOS or of the Mac, need Xcode and macOS (Apple silicon for iOS), and the IDE plugin is installed from disk
   for now (it isn't on the JetBrains Marketplace yet). Xcode previews work for every platform. See
   [Previews](previews.md).
 - **Kotlin/Native build times.** A Kotlin change relinks the framework before Xcode can run the app, as in any KMP

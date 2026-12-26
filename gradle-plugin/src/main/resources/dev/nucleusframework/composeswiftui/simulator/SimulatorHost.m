@@ -1,7 +1,10 @@
 // The Mac side of the simulator: a window that shows an app built for the iOS Simulator, with no simulator booted.
 //
 //   SimulatorHost <runtime root> <device library> <path of the .app> [--device <name>] [--style light|dark]
-//                 [--language <code>] [--data <directory>] [--headless] [--env NAME=VALUE]…
+//                 [--language <code>] [--data <directory>] [--headless | --serve <port>] [--env NAME=VALUE]…
+//   SimulatorHost <runtime root> --devices
+//
+// The runtime root can be `newest`: the newest iOS of Xcode. `--devices` lists the devices it has, the newest first.
 //
 // It starts the app as an ordinary process, on the frameworks of the iOS Simulator runtime of Xcode and with
 // SimulatorDevice.m loaded, and gives it what a booted simulator gets from the Mac: Metal and IOSurface (from Apple's own
@@ -12,6 +15,12 @@
 // `style light|dark`, `rotate portrait|landscape|left|right`, `fold open|closed`, `textsize L|XXL|AccessibilityM…`, `slow on|off`,
 // `shake`, `home`, `back`, `device <name>`, `open <url>`, `screenshot <path>`, `record <folder> <ms>`, `windows` (the views),
 // `wait <ms>`, `quit`.
+//
+// With `--serve`, the screen is in an IDE instead of a window, over a connection to 127.0.0.1:<port>, in the protocol of the
+// plugin's `simstream`. To the viewer: [type: 1 byte][length: 4 bytes, big endian][payload], type 1 a JPEG of the screen when it
+// changes, 2 a JSON message (`info`: the size, the corners and the settings of the device), 3 a PNG asked for by `screenshot`.
+// From the viewer, a JSON object per line: down/move/up {x,y}, scroll {x,y,dx,dy}, text {s}, backspace, key {usage},
+// button {name}, screenshot, command {s} (one of the commands above).
 
 #import <AVFoundation/AVFoundation.h>
 #import <Cocoa/Cocoa.h>
@@ -22,6 +31,7 @@
 #import <dlfcn.h>
 #import <mach-o/dyld.h>
 #import <mach/mach.h>
+#import <netinet/in.h>
 #import <spawn.h>
 #import <stdatomic.h>
 #import <xpc/xpc.h>
@@ -206,6 +216,7 @@ static dispatch_semaphore_t ready; // the app has a screen
 static dispatch_semaphore_t saved; // the screenshot asked for by a command is written
 
 static NSString *copying; // the picture asked for the clipboard
+static NSString *sending; // the picture asked for by the viewer
 static NSString *onDesktop(NSString *kind);
 static BOOL recording(void);
 @interface ScreenView : NSView @end
@@ -227,6 +238,8 @@ static void refresh(void);
 static void fitWindow(void);
 static void showDevice(NSString *name);
 static void toggleRecording(void);
+static void sendInfo(void);
+static void drawOver(void);
 
 @implementation ScreenView { CGPoint _finger; BOOL _scrolling, _down; }
 - (void)layout { [super layout]; placeGlass(); }
@@ -345,6 +358,7 @@ static void placeGlass(void) {
         : landscape && held == 4 ? kCALayerMinXMinYCorner | kCALayerMinXMaxYCorner : landscape ? kCALayerMaxXMinYCorner | kCALayerMaxXMaxYCorner : kCALayerMinXMinYCorner | kCALayerMaxXMinYCorner;
     placeCover(k); placeColumn(k);
     [CATransaction commit];
+    drawOver();
 }
 
 /** The screen of the device, and the bar of buttons on its right. */
@@ -369,6 +383,7 @@ static void tighten(BOOL low);
 
 static void fitWindow(void) {
     if (headless) return;
+    if (!window) { view.frame = (NSRect){NSZeroPoint, points}; placeGlass(); sendInfo(); return; }
     NSRect room = (window.screen ?: NSScreen.mainScreen).visibleFrame;
     CGFloat most = MIN((room.size.height - 40) / points.height, (room.size.width - SIDE) / points.width), k = MAX(0.25, MIN(zoom ?: 1, most));
     // The top left corner of the window stays where it is, as long as all of it is on the display.
@@ -433,7 +448,7 @@ static void toggleRecording(void) {
         [pictures markAsFinished];
         [done finishWritingWithCompletionHandler:^{
             printf("recorded %s\n", done.outputURL.path.UTF8String); fflush(stdout);
-            if (done.status == AVAssetWriterStatusCompleted && !headless) [NSWorkspace.sharedWorkspace activateFileViewerSelectingURLs:@[done.outputURL]];
+            if (done.status == AVAssetWriterStatusCompleted && window) [NSWorkspace.sharedWorkspace activateFileViewerSelectingURLs:@[done.outputURL]];
         }];
     }
     refresh();
@@ -473,6 +488,147 @@ static void saveFilm(void) {
     printf("recorded %d frames %s\n", (int)all.count, filmFolder.UTF8String); fflush(stdout);
 }
 
+// MARK: - The screen in an IDE
+
+static int port; // of `--serve`
+static int viewer = -1; // its connection
+static dispatch_queue_t sender;
+static CIImage *over; // what covers the picture of the app, in points: the sensors, the signs of a device that folds
+static int64_t latest = -1, encoding = -1, next = -1; // the frames: the last one, the one being sent, and the one after it
+
+/** The app can draw into the buffer [i] again. */
+static void release(int64_t i) { xpc_object_t r = message("shown", nil); xpc_dictionary_set_int64(r, "index", i); tell(r); }
+
+/** In the order of the calls. A viewer that has left loses the rest. */
+static void sendToViewer(int to, uint8_t type, NSData *payload) {
+    uint32_t length = htonl((uint32_t)payload.length);
+    NSMutableData *all = [NSMutableData dataWithBytes:&type length:1];
+    [all appendBytes:&length length:4]; [all appendData:payload];
+    for (size_t at = 0; at < all.length;) {
+        ssize_t n = write(to, (char *)all.bytes + at, all.length - at);
+        if (n <= 0) return;
+        at += n;
+    }
+}
+
+static void sendInfo(void) {
+    if (viewer < 0 || !frames) return;
+    int to = viewer;
+    NSData *json = [NSJSONSerialization dataWithJSONObject:@{
+        @"t": @"info", @"width": @(points.width), @"height": @(points.height), @"touches": @YES, @"device": deviceName, @"corner": @(folded == 2 ? 55 : corners),
+        @"dark": @(dark), @"slow": @(slow), @"textSize": textSizes()[textSize], @"folds": folded ? @YES : @NO, @"away": absent ?: @"",
+    } options:0 error:nil];
+    dispatch_async(sender, ^{ sendToViewer(to, 2, json); });
+}
+
+/** Sends the buffer [i], which the app leaves alone meanwhile when it is [held]. */
+static void sendFrame(int64_t i, BOOL held) {
+    static CIContext *context; static CGColorSpaceRef space;
+    if (!context) { context = [CIContext context]; space = CGColorSpaceCreateWithName(kCGColorSpaceSRGB); }
+    encoding = i;
+    int to = viewer; NSArray *of = frames; CIImage *cover = over; NSSize size = points;
+    dispatch_async(sender, ^{ @autoreleasepool {
+        IOSurfaceRef s = (__bridge IOSurfaceRef)of[i];
+        CGFloat w = IOSurfaceGetWidth(s), h = IOSurfaceGetHeight(s), k = MIN(0.75, 2000 / MAX(w, h));
+        CIImage *image = [CIImage imageWithIOSurface:s options:@{kCIImageColorSpace: (__bridge id)space}];
+        if (cover) image = [[cover imageByApplyingTransform:CGAffineTransformMakeScale(w / size.width / 3, h / size.height / 3)] imageByCompositingOverImage:image];
+        image = [[image imageByApplyingTransform:CGAffineTransformMakeScale(k, k)] imageByCroppingToRect:CGRectMake(0, 0, floor(w * k), floor(h * k))];
+        NSData *jpeg = [context JPEGRepresentationOfImage:image colorSpace:space options:@{(__bridge id)kCGImageDestinationLossyCompressionQuality: @0.8}];
+        if (jpeg) sendToViewer(to, 1, jpeg);
+        dispatch_async(dispatch_get_main_queue(), ^{
+            encoding = -1;
+            if (held && of == frames) release(i);
+            if (next >= 0) { int64_t n = next; next = -1; sendFrame(n, YES); }
+        });
+    } });
+}
+
+/** A viewer slower than the app misses frames, never the last one. */
+static void showFrame(int64_t i) {
+    latest = i;
+    if (viewer < 0) return release(i);
+    if (encoding < 0) return sendFrame(i, YES);
+    if (next >= 0) release(next);
+    next = i;
+}
+
+/** Draws again what covers the picture, three pixels to a point, and sends the screen with it. */
+static void drawOver(void) {
+    if (!port || !frames) return;
+    size_t w = points.width * 3, h = points.height * 3;
+    CGColorSpaceRef space = CGColorSpaceCreateWithName(kCGColorSpaceSRGB);
+    CGContextRef c = CGBitmapContextCreate(NULL, w, h, 8, 0, space, (CGBitmapInfo)kCGImageAlphaPremultipliedLast);
+    CGContextScaleCTM(c, 3, 3);
+    for (CALayer *l in @[cover, column, hidden]) {
+        if (l.hidden) continue;
+        CGContextSaveGState(c); CGContextTranslateCTM(c, l.frame.origin.x, l.frame.origin.y); [l renderInContext:c]; CGContextRestoreGState(c);
+    }
+    CGImageRef image = CGBitmapContextCreateImage(c);
+    over = [CIImage imageWithCGImage:image];
+    CGImageRelease(image); CGContextRelease(c); CGColorSpaceRelease(space);
+    if (viewer >= 0 && encoding < 0 && latest >= 0) sendFrame(latest, NO);
+}
+
+static void run(NSString *line);
+
+static void heard(NSDictionary *m) {
+    static dispatch_queue_t commands; if (!commands) commands = dispatch_queue_create("commands", DISPATCH_QUEUE_SERIAL);
+    static BOOL down;
+    NSString *t = m[@"t"], *s = [m[@"s"] isKindOfClass:NSString.class] ? m[@"s"] : @"";
+    CGPoint p = CGPointMake([m[@"x"] doubleValue], [m[@"y"] doubleValue]);
+    void (^onMain)(void (^)(void)) = ^(void (^work)(void)) { dispatch_sync(dispatch_get_main_queue(), work); };
+    if ([t isEqual:@"down"]) onMain(^{ if (absent) [view goBack:nil]; else { down = YES; touch(@"down", p); } });
+    else if ([t isEqual:@"move"]) onMain(^{ if (down) touch(@"move", p); });
+    else if ([t isEqual:@"up"]) onMain(^{ if (down) touch(@"up", p); down = NO; });
+    else if ([t isEqual:@"scroll"]) {
+        __block BOOL away; onMain(^{ away = absent != nil || down; });
+        if (away) return;
+        touch(@"down", p);
+        for (int i = 1; i <= 8; i++) { usleep(8000); touch(@"move", CGPointMake(p.x - [m[@"dx"] doubleValue] * i / 8, p.y - [m[@"dy"] doubleValue] * i / 8)); }
+        usleep(8000); touch(@"up", CGPointMake(p.x - [m[@"dx"] doubleValue], p.y - [m[@"dy"] doubleValue]));
+    }
+    else if ([t isEqual:@"text"]) tell(message("text", s));
+    else if ([t isEqual:@"backspace"] || ([t isEqual:@"key"] && [m[@"usage"] intValue] == 0x2A)) tell(message("backspace", nil));
+    else if ([t isEqual:@"button"] && [m[@"name"] isEqual:@"home"]) onMain(^{ [view home:nil]; });
+    else if ([t isEqual:@"screenshot"]) onMain(^{
+        sending = [NSTemporaryDirectory() stringByAppendingPathComponent:[NSString stringWithFormat:@"simulator-%@.png", NSUUID.UUID.UUIDString]];
+        tell(message("screenshot", sending));
+    });
+    else if ([t isEqual:@"command"]) dispatch_async(commands, ^{ run(s); });
+}
+
+/** One viewer at a time: the last one that came. */
+static void serveScreen(void) {
+    sender = dispatch_queue_create("sender", dispatch_queue_attr_make_with_qos_class(DISPATCH_QUEUE_SERIAL, QOS_CLASS_USER_INTERACTIVE, 0));
+    int server = socket(AF_INET, SOCK_STREAM, 0), yes = 1;
+    setsockopt(server, SOL_SOCKET, SO_REUSEADDR, &yes, sizeof yes);
+    struct sockaddr_in here = {.sin_len = sizeof here, .sin_family = AF_INET, .sin_port = htons(port), .sin_addr.s_addr = htonl(INADDR_LOOPBACK)};
+    if (bind(server, (struct sockaddr *)&here, sizeof here) || listen(server, 4)) fail([NSString stringWithFormat:@"The port %d can't be listened on: %s", port, strerror(errno)]);
+    [NSThread detachNewThreadWithBlock:^{
+        for (;;) {
+            int c = accept(server, NULL, NULL);
+            if (c < 0) continue;
+            setsockopt(c, SOL_SOCKET, SO_NOSIGPIPE, &yes, sizeof yes); setsockopt(c, IPPROTO_TCP, 1 /* TCP_NODELAY */, &yes, sizeof yes);
+            dispatch_async(dispatch_get_main_queue(), ^{
+                if (viewer >= 0) shutdown(viewer, SHUT_RDWR);
+                viewer = c; sendInfo();
+                if (encoding < 0 && latest >= 0) sendFrame(latest, NO);
+            });
+            [NSThread detachNewThreadWithBlock:^{
+                FILE *in = fdopen(dup(c), "r"); char *line = NULL; size_t n = 0;
+                while (getline(&line, &n, in) > 0) @autoreleasepool {
+                    id m = [NSJSONSerialization JSONObjectWithData:[NSData dataWithBytes:line length:strlen(line)] options:0 error:nil];
+                    if ([m isKindOfClass:NSDictionary.class]) heard(m);
+                }
+                free(line); fclose(in);
+                // Closed once nothing more is written to it: its number may be another file's afterwards.
+                dispatch_async(dispatch_get_main_queue(), ^{ if (viewer == c) viewer = -1; dispatch_async(sender, ^{ close(c); }); });
+            }];
+        }
+    }];
+    printf("simulator: listening on %d\n", port); fflush(stdout);
+}
+
 static void received(xpc_object_t m) {
     NSString *kind = @(xpc_dictionary_get_string(m, "kind"));
     if ([kind isEqual:@"screen"]) {
@@ -484,7 +640,7 @@ static void received(xpc_object_t m) {
         }
         if (list.count < 3) fail(@"The screen of the app can't be shared.");
         if (!frames) dispatch_semaphore_signal(ready);
-        frames = list;
+        frames = list; latest = next = -1;
         points = NSMakeSize(xpc_dictionary_get_double(m, "width"), xpc_dictionary_get_double(m, "height"));
         held = xpc_dictionary_get_int64(m, "orientation") ?: 1; folded = xpc_dictionary_get_int64(m, "fold");
         fitWindow();
@@ -498,14 +654,18 @@ static void received(xpc_object_t m) {
         glass.contents = frames[i];
         [CATransaction commit];
         // The buffer that was on the window can be drawn into again.
-        xpc_object_t r = message("shown", nil);
-        if (headless) { xpc_dictionary_set_int64(r, "index", i); tell(r); }
-        else if (shown >= 0 && of == frames && shown != i) { xpc_dictionary_set_int64(r, "index", shown); tell(r); }
+        if (port) showFrame(i);
+        else if (headless) release(i);
+        else if (shown >= 0 && of == frames && shown != i) release(shown);
         shown = i; of = frames;
     } else if ([kind isEqual:@"screenshot"] && [copying isEqual:@(xpc_dictionary_get_string(m, "name"))]) {
         NSData *png = [NSData dataWithContentsOfFile:copying];
         if (png) { [NSPasteboard.generalPasteboard clearContents]; [NSPasteboard.generalPasteboard setData:png forType:NSPasteboardTypePNG]; }
         [NSFileManager.defaultManager removeItemAtPath:copying error:nil]; copying = nil;
+    } else if ([kind isEqual:@"screenshot"] && [sending isEqual:@(xpc_dictionary_get_string(m, "name"))]) {
+        NSData *png = [NSData dataWithContentsOfFile:sending] ?: [NSData data]; int to = viewer;
+        [NSFileManager.defaultManager removeItemAtPath:sending error:nil]; sending = nil;
+        if (to >= 0) dispatch_async(sender, ^{ sendToViewer(to, 3, png); });
     } else if ([kind isEqual:@"screenshot"]) {
         printf("screenshot %s %s\n", xpc_dictionary_get_bool(m, "ok") ? "saved" : "failed", xpc_dictionary_get_string(m, "name")); fflush(stdout);
         dispatch_semaphore_signal(saved);
@@ -623,6 +783,7 @@ static void tighten(BOOL low) {
 /** The buttons of what is on are in the colour of the Mac. */
 static void refresh(void) {
     for (SideButton *b in ((NSStackView *)buttons).arrangedSubviews) if (b.on) b.contentTintColor = b.on() ? NSColor.controlAccentColor : NSColor.secondaryLabelColor;
+    sendInfo();
 }
 
 static CATextLayer *words(NSColor *color, CGFloat weight) {
@@ -631,10 +792,8 @@ static CATextLayer *words(NSColor *color, CGFloat weight) {
     return l;
 }
 
-static void openWindow(NSString *title, NSString *place) {
-    [NSApp setActivationPolicy:NSApplicationActivationPolicyRegular];
-    window = [[NSWindow alloc] initWithContentRect:(NSRect){NSZeroPoint, points} styleMask:NSWindowStyleMaskTitled | NSWindowStyleMaskClosable | NSWindowStyleMaskMiniaturizable | NSWindowStyleMaskResizable backing:NSBackingStoreBuffered defer:NO];
-    window.title = title;
+/** The screen of the device, for a window or a viewer. */
+static void makeScreen(NSString *title) {
     view = [[ScreenView alloc] initWithFrame:(NSRect){NSZeroPoint, points}];
     view.wantsLayer = YES;
     view.layer.backgroundColor = NSColor.blackColor.CGColor;
@@ -653,6 +812,13 @@ static void openWindow(NSString *title, NSString *place) {
     [column addSublayer:hour]; [column addSublayer:signs];
     for (CALayer *l in @[cover, column]) [glass insertSublayer:l below:hidden];
     [NSTimer scheduledTimerWithTimeInterval:5 repeats:YES block:^(NSTimer *_) { if (folded) placeGlass(); }];
+}
+
+static void openWindow(NSString *title, NSString *place) {
+    [NSApp setActivationPolicy:NSApplicationActivationPolicyRegular];
+    window = [[NSWindow alloc] initWithContentRect:(NSRect){NSZeroPoint, points} styleMask:NSWindowStyleMaskTitled | NSWindowStyleMaskClosable | NSWindowStyleMaskMiniaturizable | NSWindowStyleMaskResizable backing:NSBackingStoreBuffered defer:NO];
+    window.title = title;
+    makeScreen(title);
     FrameView *all = [[FrameView alloc] initWithFrame:(NSRect){NSZeroPoint, points}];
     buttons = makeButtons();
     [all addSubview:view]; [all addSubview:buttons];
@@ -732,6 +898,7 @@ static void run(NSString *line) {
         else if ([w[0] isEqual:@"slow"]) { if (slow != [rest isEqual:@"on"]) [view toggleSlow:nil]; }
         else if ([w[0] isEqual:@"back"] == (absent != nil)) [w[0] isEqual:@"lock"] ? [view lock:nil] : [view home:nil];
     });
+    else if (!headless && [w[0] isEqual:@"textsize"] && [textSizes() containsObject:rest]) dispatch_sync(dispatch_get_main_queue(), ^{ [view resizeText:tagged([NSMenuItem new], [textSizes() indexOfObject:rest])]; });
     else if ([@[@"text", @"backspace", @"style", @"rotate", @"fold", @"textsize", @"slow", @"shake", @"home", @"back", @"open", @"windows"] containsObject:w[0]]) tell(message(w[0].UTF8String, rest));
     else if (line.length) fprintf(stderr, "unknown command: %s\n", line.UTF8String);
 }
@@ -782,13 +949,35 @@ static void speak(NSString *language) {
     [p writeToFile:file atomically:YES];
 }
 
+/** The files of the newest iOS runtime of Xcode. */
+static NSString *newestRuntime(void) {
+    NSTask *list = [NSTask new]; NSPipe *out = [NSPipe pipe];
+    list.executableURL = [NSURL fileURLWithPath:@"/usr/bin/xcrun"]; list.arguments = @[@"simctl", @"list", @"runtimes", @"-j"];
+    list.standardOutput = out; list.standardInput = NSFileHandle.fileHandleWithNullDevice;
+    if (![list launchAndReturnError:nil]) return nil;
+    NSData *json = [out.fileHandleForReading readDataToEndOfFile]; [list waitUntilExit];
+    NSDictionary *best;
+    for (NSDictionary *r in json.length ? [NSJSONSerialization JSONObjectWithData:json options:0 error:nil][@"runtimes"] : @[])
+        if ([r[@"platform"] isEqual:@"iOS"] && [r[@"isAvailable"] boolValue] && r[@"runtimeRoot"] && (!best || [r[@"version"] compare:best[@"version"] options:NSNumericSearch] == NSOrderedDescending)) best = r;
+    return best[@"runtimeRoot"];
+}
+
 int main(int argc, const char **argv) {
     @autoreleasepool {
+        if (argc == 3 && !strcmp(argv[2], "--devices")) {
+            NSString *files = strcmp(argv[1], "newest") ? @(argv[1]) : newestRuntime();
+            NSString *version = [NSDictionary dictionaryWithContentsOfFile:[files stringByAppendingString:@"/System/Library/CoreServices/SystemVersion.plist"]][@"ProductVersion"];
+            if (!version) { fprintf(stderr, "Xcode has no iOS simulator runtime. Install one in Xcode > Settings > Components.\n"); return 1; }
+            environment = [@{@"SIMULATOR_RUNTIME_VERSION": version} mutableCopy];
+            for (NSMenuItem *kind in deviceItems()) for (NSMenuItem *i in kind.submenu.itemArray) printf("%s\n", i.title.UTF8String);
+            return 0;
+        }
         if (argc < 4) {
-            fprintf(stderr, "usage: SimulatorHost <runtime root> <device library> <app> [--device <name>] [--style light|dark] [--language <code>] [--data <directory>] [--headless] [--env NAME=VALUE]...\n");
+            fprintf(stderr, "usage: SimulatorHost <runtime root> <device library> <app> [--device <name>] [--style light|dark] [--language <code>] [--data <directory>] [--headless | --serve <port>] [--env NAME=VALUE]...\n");
             return 2;
         }
-        root = @(argv[1]); library = absolute(@(argv[2]));
+        root = strcmp(argv[1], "newest") ? @(argv[1]) : newestRuntime(); library = absolute(@(argv[2]));
+        if (!root) { fprintf(stderr, "Xcode has no iOS simulator runtime. Install one in Xcode > Settings > Components.\n"); return 1; }
         NSString *bundle = absolute(@(argv[3])), *device = @"iPhone 17", *style = @"light", *language = @"", *place = @"";
         NSMutableDictionary *extra = [NSMutableDictionary new];
         for (int i = 4; i < argc; i++) {
@@ -797,6 +986,7 @@ int main(int argc, const char **argv) {
             if ([a isEqual:@"--device"]) device = v;
             else if ([a isEqual:@"--style"]) style = v;
             else if ([a isEqual:@"--language"]) language = v;
+            else if ([a isEqual:@"--serve"]) port = v.intValue;
             else if ([a isEqual:@"--at"]) place = v; // the top left corner of the window
             else if ([a isEqual:@"--data"]) data = absolute(v);
             else if ([a isEqual:@"--env"]) { NSRange r = [v rangeOfString:@"="]; if (r.length) extra[[v substringToIndex:r.location]] = [v substringFromIndex:r.location + 1]; }
@@ -866,7 +1056,8 @@ int main(int argc, const char **argv) {
             dispatch_resume(s); CFBridgingRetain(s);
         }
         serve();
-        if (!headless) openWindow(title, place);
+        if (port) { makeScreen(title); serveScreen(); }
+        else if (!headless) openWindow(title, place);
         pid_t pid = launch(@[program]);
         if (!pid) return 1;
         running = pid;

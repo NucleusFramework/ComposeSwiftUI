@@ -8,6 +8,18 @@
   for the simulator runs as a plain process on the UIKit and SwiftUI of the runtime installed with Xcode (the same pixels as
   the Simulator app on the screens compared). Its menus change the device (iPhone, iPad, iPhone Duo), turn and fold it, slow the
   animations down, and copy or film the screen. It also takes commands (`tap`, `text`, `screenshot`…) for scripts.
+- **A choice of simulator** in the IntelliJ plugin and the standalone app: Compose SwiftUI's own, where the app starts with
+  nothing to boot, or Xcode's. The screen of either is live in the IDE, on the Mac or, over SSH, from Linux and Windows. In
+  Compose SwiftUI's, the app moves between iPhones, iPads and the iPhone Duo, and the text size, the fold and slow animations
+  have their buttons.
+
+### Changed
+
+- **iOS previews no longer use a simulator of Xcode.** They render on the same frameworks, in a process of the Mac: nothing is
+  created, booted or installed. The simulator *Compose SwiftUI Previews* of the earlier versions isn't used any more, and can
+  be deleted (`xcrun simctl delete "Compose SwiftUI Previews"`). They need a Mac with Apple silicon; previews on the Mac still
+  render on an Intel one. `device` and `previewDevice` take any device of Xcode by name, without a simulator of it, and the
+  default is `iPhone 17`. Previews are in the language of the Mac when they set no `locale`.
 
 ### Fixed
 

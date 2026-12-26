@@ -43,6 +43,23 @@ class SimulatorTest {
     }
 
     @Test
+    fun choosesTheDeviceOfAPreview() {
+        val names = listOf("iPhone 16", "iPhone 18 Pro", "iPhone 18", "iPad Pro 13-inch (M5)", "Apple Watch Ultra 3 (49mm)")
+        val simulators = """{"devices":{"iOS-27-2":[
+            {"name":"Work phone","udid":"U1","deviceTypeIdentifier":"com.apple.CoreSimulator.SimDeviceType.iPhone-18-Pro"},
+            {"name":"Tablet","udid":"U2","deviceTypeIdentifier":"com.apple.CoreSimulator.SimDeviceType.iPad-Pro-13-inch-M5"}]}}"""
+        fun choose(wanted: String?, from: List<String> = names) = chooseDevice(wanted, from) { simulators }
+        assertEquals("iPhone 18", choose(null))
+        assertEquals("iPhone 17", choose(null, names + "iPhone 17"))
+        assertEquals("iPhone 18 Pro", choose("iphone 18 pro"))
+        assertEquals("iPhone 18 Pro", choose("Work phone"))
+        assertEquals("iPad Pro 13-inch (M5)", choose("U2"))
+        assertEquals("iPad Pro 13-inch (M5)", choose(fileName("iPad Pro 13-inch (M5)")))
+        val error = assertFailsWith<GradleException> { choose("Nokia 3310") }
+        assertTrue("iPhone 18 Pro" in error.message!! && "Watch" !in error.message!!)
+    }
+
+    @Test
     fun hidesTheNoiseOfTheFrameworks() {
         assertFalse(isWorthShowing("objc[1]: Class A is implemented in both /a and /b."))
         assertTrue(isWorthShowing("The app crashed: Segmentation fault: 11"))

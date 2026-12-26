@@ -225,15 +225,15 @@ Repeat these steps to update: the IDE won't offer updates for a plugin installed
 
 A Kotlin file with previews opens in a split editor, code on the left and the rendered previews on the right, like
 Compose's own preview: they render when the file opens and on save (or while typing, or only on demand), in a list,
-grid or gallery with zoom and group filter. The caret and the previews follow each other, a preview runs live on the
-simulator from its context menu, and compile errors and crashing previews show next to the previews.
+grid or gallery with zoom and group filter. The caret and the previews follow each other, a preview runs live in
+a window from its context menu, and compile errors and crashing previews show next to the previews.
 
 Rendering runs the `renderComposeSwiftUIPreviews` Gradle task with the previews of the file: it links the debug
-framework of the simulator target (`iosSimulatorArm64`, or `iosX64` on Intel Macs), and a host app that stays running
-on the simulator composes the previews in parallel and captures each one as soon as it stops changing, into
-`build/composeSwiftUI/previews/`. It needs macOS with Xcode. The host is compiled once per library version (about a
+framework of the simulator target (`iosSimulatorArm64`), and a host app that stays running on the SwiftUI of iOS, as a
+process of the Mac with no simulator booted, composes the previews in parallel and captures each one as soon as it stops changing, into
+`build/composeSwiftUI/previews/`. It needs a Mac with Apple silicon and Xcode. The host is compiled once per library version (about a
 minute); after that a Kotlin change costs the framework link and about two seconds, and re-rendering without a change
-about one. Choose the simulator with `composeSwiftUI { previewDevice.set("iPhone 17 Pro") }`. A macOS app's previews
+about one. Choose the device with `composeSwiftUI { previewDevice.set("iPhone 17 Pro") }`. A macOS app's previews
 render on the Mac itself (`@Preview(device = "mac")`, or every preview of a module with only the macOS target).
 
 #### From Linux or Windows
@@ -243,7 +243,7 @@ The IDE doesn't have to run on the Mac. Set a Mac reached over SSH (key authenti
 on your machine while the Mac does what needs Apple's tools: the project is synchronized there with rsync (only what
 changed), previews render there and come back, and live previews stream over SSH. The *iOS Simulator* tool window
 shows a simulator of the Mac live, with touches, keyboard, Home and the app switcher, and an *iOS App* run
-configuration builds the app with Xcode on the Mac and runs it on the simulator picked in the toolbar. See
+configuration builds the app with Xcode on the Mac and runs it on the simulator picked in the toolbar: one of Xcode's, or Compose SwiftUI's own, with nothing to boot. See
 [Previews › From Linux or Windows](docs/guide/29-previews.md#from-linux-or-windows-a-remote-mac).
 
 ### In Xcode

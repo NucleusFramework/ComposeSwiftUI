@@ -8,7 +8,7 @@ ways to see them, both driven by the same `@Preview` annotation:
 
 | Where | How it renders | Needs |
 |---|---|---|
-| IntelliJ IDEA / Android Studio | The `renderComposeSwiftUIPreviews` Gradle task snapshots each preview on the iOS simulator or on the Mac; the IDE plugin shows the PNGs next to the code | macOS (or, from Linux or Windows, a [remote Mac](#from-linux-or-windows-a-remote-mac)), Xcode, an `iosSimulatorArm64` (or `iosX64`) or `macosArm64` (or `macosX64`) target, the IDE plugin |
+| IntelliJ IDEA / Android Studio | The `renderComposeSwiftUIPreviews` Gradle task snapshots each preview with the SwiftUI of iOS (no simulator to boot) or of the Mac; the IDE plugin shows the PNGs next to the code | macOS (or, from Linux or Windows, a [remote Mac](#from-linux-or-windows-a-remote-mac)), Xcode, an `iosSimulatorArm64` (or `iosX64`) or `macosArm64` (or `macosX64`) target, the IDE plugin |
 | Xcode | A generated `ComposeSwiftUIPreviews.swift` holds one Swift `#Preview` per Kotlin preview | The app builds in Xcode |
 
 ## Writing previews
@@ -55,7 +55,7 @@ is optional, and they must be literals (or enum entries):
 |---|---|
 | `name` | Title in the IDE, in Xcode and in the gallery. Default: the function name |
 | `group` | Group, to filter the previews in the IDE |
-| `device` | Simulator (name or UDID) that renders it in the IDE, or `"mac"` to render it on the Mac. Default: `previewDevice` |
+| `device` | Device of Xcode, by name, that renders it in the IDE, or `"mac"` to render it on the Mac. Default: `previewDevice` |
 | `width`, `height` | Size in points. Default: the device screen. A custom size drops the safe areas and sets the size classes (regular from 700 points wide) |
 | `sizeThatFits` | Sizes the preview to its content, like Xcode's `.sizeThatFitsLayout` |
 | `colorScheme` | `PreviewColorScheme.Light` or `Dark` |
@@ -202,7 +202,7 @@ A Kotlin file with previews opens in a split editor: code on the left, rendered 
 - **Click a view to go to its code.** Hovering a preview outlines the view under the mouse and names its call
   (`Text · Settings.kt:22`); a click moves the caret to that call, a double-click focuses the code.
 - **Live literals.** Editing a string, a number or a boolean shows in the previews within half a second, without a
-  build: the host already running on the simulator patches the views that come from that literal. Saving builds as
+  build: the host already running patches the views that come from that literal. Saving builds as
   usual and replaces the patch. Any other edit waits for the build (the status says *Out of date*).
 - **Interactive mode** (right-click a preview, or its gutter icon): the preview runs live in the pane. The mouse taps,
   drags and scrolls, the keyboard types into the focused field, and literal edits apply as you type. In its toolbar:
@@ -210,7 +210,7 @@ A Kotlin file with previews opens in a split editor: code on the left, rendered 
   - *Slow Animations* runs animations ten times slower (the simulator's *Slow Animations*);
   - *Record Animation* captures the frames until you stop it, then a timeline replays them at their pace or frame by
     frame: the animation inspector.
-- **Run Preview** opens a preview in the Simulator app instead, full screen, with the variant's settings (a Mac
+- **Run Preview** opens a preview in a [window of its own](#the-app-in-a-window) instead, full screen, with the variant's settings (a Mac
   preview opens in a window of its own).
 - **Errors stay next to the previews.** A compile error lists its file and line, as links; a preview that throws shows
   the Kotlin exception in its place while the others render.
@@ -236,8 +236,7 @@ previews of that file. You can run it yourself, for all of them or a few:
 
 The task:
 
-1. Links the **debug framework of the simulator target**: `iosSimulatorArm64` on Apple silicon, `iosX64` on Intel
-   Macs. The IDE turns on Kotlin/Native incremental compilation (`-Pkotlin.incremental.native=true`), which shortens
+1. Links the **debug framework of the simulator target**: `iosSimulatorArm64`. The IDE turns on Kotlin/Native incremental compilation (`-Pkotlin.incremental.native=true`), which shortens
    this link; turn it off in the settings if your build doesn't support it.
    A Mac preview uses the debug framework of the macOS target (`macosArm64`, or `macosX64`) instead (see
    [Previews on the Mac](#previews-on-the-mac)).
@@ -246,11 +245,10 @@ The task:
    relinked only when the framework changed (never for a dynamic framework, whose copy in the app is replaced), with
    `-lc++`, `-lsqlite3`, `-lz` and the framework's `linkerOpts` when it is static, and the module's Compose
    Multiplatform resources.
-3. Installs it on the simulator of each preview when it changed, and keeps it running between renders: a render
-   without a Kotlin change doesn't relaunch it. The simulator is the `device` argument, else `previewDevice`, else
-   one of its own, *Compose SwiftUI Previews*, created like your booted iPhone and booted in the background: an iOS
-   app only draws in the foreground of its device, so the previews don't take over the simulator you run your app
-   on. Previews with different devices render on their simulators in parallel.
+3. Runs it as a process of the Mac, on the UIKit and SwiftUI of the iOS runtime of Xcode, as
+   [the app in a window](#the-app-in-a-window) does: no simulator is created or booted. It keeps running between renders
+   (half an hour at most without one), so a render without a Kotlin change doesn't start it again. The device is the
+   `device` argument, else `previewDevice`, else an iPhone 17. Previews with different devices render in parallel.
 4. The app composes up to 8 previews at once, each in its own window at its size, and snapshots each one as soon as
    two frames 100 ms apart are identical, so a static preview takes a few hundred milliseconds. A preview that keeps
    changing (a spinner, an endless animation) is captured at the settle limit, 1.5 s by default.
@@ -266,7 +264,7 @@ its request file, and a live preview streams its frames over a local TCP port wh
 are real touches (synthesized `IOHIDEvent`s routed to the preview's window), so buttons, toggles, lists and gestures
 behave as on a device.
 
-Because the previews run on a real simulator, they render exactly like the app on that device: fonts, SF Symbols,
+Because the previews run on the frameworks of iOS themselves, they render like the app on that device: fonts, SF Symbols,
 Liquid Glass, Dynamic Type, safe areas. By default each preview gets the full screen of the device; use `width` and
 `height`, or `sizeThatFits`, for components.
 
@@ -277,7 +275,7 @@ button, a `Form` is aligned in columns, exactly like the Mac app.
 
 - In a module with a `macosArm64()` target (`macosX64()` on an Intel Mac) and no iOS simulator target, every preview
   renders on the Mac.
-- In a module with both, previews render on the simulator; `device = "mac"` sends one to the Mac, and
+- In a module with both, previews render with iOS; `device = "mac"` sends one to the Mac, and
   `previewDevice.set("mac")` the whole module. A multipreview can have variants on both:
 
 ```kotlin
@@ -304,8 +302,7 @@ there, as macOS has no Dynamic Type. *Run Preview* opens the preview in a regula
 
 ```kts
 composeSwiftUI {
-    // Simulator name or UDID used for previews (default: "Compose SwiftUI Previews", created and booted in the
-    // background), or "mac" to render them on the Mac
+    // Device of Xcode used for previews, by name (default: "iPhone 17"), or "mac" to render them on the Mac
     previewDevice.set("iPhone 17 Pro")
     // The app's asset catalogs, for named colors and images (default: the .xcassets of the app's sources, the folder
     // of swiftOutputDir)
@@ -321,10 +318,9 @@ resources, and the app's asset catalogs, compiled into it as Xcode does for the 
 folders found in the app's sources: the folder `swiftOutputDir` is in, and its subfolders. Set `previewAssetCatalogs`
 when they are elsewhere.
 
-Previews render in the language of the previews' simulator (English, by default), not the one of the simulator you
-run the app on: set `locale` on `@Preview` to see another one.
+Previews render in the language of the Mac: set `locale` on `@Preview` to see another one.
 
-The module needs an `iosSimulatorArm64()` target (`iosX64()` on an Intel Mac) or a `macosArm64()` target (`macosX64()`)
+The module needs an `iosSimulatorArm64()` target or a `macosArm64()` target (`macosX64()`)
 with a framework binary; Kotlin creates the debug variant of every `binaries.framework { }`. A module with only tvOS or
 watchOS targets has no IDE previews; use Xcode's canvas there.
 
@@ -355,6 +351,20 @@ a handshake. *Use it on a Mac too* sends the work to the remote Mac from a Mac I
 
 ### The simulator in the IDE
 
+There are two simulators to choose from, in the list of the *iOS Simulator* tool window, in the toolbar next to an *iOS App*
+configuration, and in the standalone app:
+
+| | Compose SwiftUI's | Xcode's |
+|---|---|---|
+| In the list | `iPhone 17 (Compose SwiftUI)` | `iPhone 17 (iOS 27.2)` |
+| Start | The app starts at once, with [nothing to boot](#the-app-in-a-window) | The simulator boots, then the app is installed |
+| Devices | iPhones, iPads, the iPhone Duo folded and open; the app moves from one to another | The simulators created in Xcode |
+| Controls | *Home*, *Lock*, rotation, *Shake*, dark appearance, text size, slow animations, *Fold*, screenshot | *Home*, *App Switcher*, *Lock*, volume, rotation, *Shake*, dark appearance, screenshot |
+| Missing | Push, permissions, camera, location, the keychain, web views, the software keyboard | Touches on the iPhone Duo in the IDE |
+| Needs | A Mac with Apple silicon | |
+
+Compose SwiftUI's shows the app that ▶ started on it, and only that one; choosing another of its devices moves the app there.
+
 The *iOS Simulator* tool window shows a simulator of the Mac, live, like Android Studio's *Running Devices*: it
 connects to the booted simulator when it opens, or pick one and press ▶ (it boots if needed). A click is a touch, a
 drag a swipe, the wheel scrolls, and the keyboard types. Beside the screen are the device's controls: *Home* and the
@@ -373,7 +383,7 @@ compiled on the Mac on first use.
 
 From Linux or Windows, the plugin adds an *iOS App* run configuration for the project's Xcode project when it opens
 the project, as the Kotlin Multiplatform plugin does on a Mac, and the toolbar lists the Mac's simulators next to it.
-▶ builds the app on the Mac with Xcode, installs it on the simulator picked there and runs it, with its output in the
+▶ builds the app on the Mac with Xcode and runs it on the simulator picked there, with its output in the
 Run tool window, and shows the *iOS Simulator* tool window. *Stop* ends the app on the simulator. The Xcode project
 builds the Kotlin framework as usual (`embedAndSignAppleFrameworkForXcode`), on the Mac. Add more configurations in
 *Run › Edit Configurations › + › iOS App* (another scheme, configuration or simulator).
@@ -588,7 +598,9 @@ An iPad on its side was not compared.
 | "previews on the Mac need the `macosArm64()` target…" | Add the macOS target, or, if it is there and the device comes from a constant, write `device = "mac"` as a literal or set `previewDevice`. |
 | "…need a debug framework on `iosSimulatorArm64`" | The framework is declared only for release (`binaries.framework(listOf(RELEASE))`); add `DEBUG`. |
 | Link error with "Undefined symbols" | The host app does not get your Xcode target's `OTHER_LDFLAGS`. Declare the system libraries the Kotlin code needs on the framework: `binaries.framework { linkerOpts("-lsqlite3") }`. They are forwarded for static frameworks; a dynamic framework already links them itself. `sqlite3` (SQLDelight) and `zlib` are linked automatically since 0.6.0. |
-| "no iOS simulator found" | Install an iOS simulator runtime in Xcode › Settings › Components, or set `previewDevice` to an existing device name or UDID. |
+| "Xcode has no iOS simulator runtime" | Install one in Xcode › Settings › Components. |
+| "Xcode has no device…" | `device` or `previewDevice` names a device this Xcode doesn't have; the message lists those it has. |
+| "the simulator needs a Mac with Apple silicon" | iOS previews don't render on an Intel Mac: use previews on the Mac (`device = "mac"`), or Xcode's. |
 | A preview is missing | Check the rules above (the IDE plugin highlights a `@Preview` that breaks them): top-level at column 0, not private, no parameter except one `@PreviewParameter`, `@Composable` present, and in a scanned source set. The task log lists the previews found (`--info`). |
 | A preview shows a spinner or empty content | A preview is captured once it stops changing, or at the settle limit (1.5 s). Content loaded asynchronously after that is not captured: preview with fake, synchronous data, or raise the limit in the IDE settings (`-PcomposeSwiftUI.previewSettleMs`). |
 | Clicking a view goes nowhere, or live literals don't apply | Both need the source information (see above) and a render since it was turned on. Live literals only cover string, number and boolean literals; other edits wait for the build. |

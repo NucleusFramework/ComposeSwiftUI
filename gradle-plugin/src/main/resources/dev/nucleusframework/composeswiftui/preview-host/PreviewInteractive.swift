@@ -13,7 +13,7 @@ import QuartzCore
 
 @MainActor
 final class InteractiveSession {
-    private static var current: InteractiveSession?
+    private(set) static var current: InteractiveSession?
 
     private let unit: PreviewUnit
     private let host: ComposeSwiftUIHost
