@@ -407,6 +407,8 @@ composeSwiftUI.remoteMac=user@my-mac.local
 `composeSwiftUI { xcodeProject; xcodeScheme }` choose the app of the project, when the first one found isn't the right one, and
 `-PcomposeSwiftUI.t3Port` another port than 64390.
 
+When T3 Code says it refuses its state directory because `~/.t3` is writable by the group, as on Ubuntu: `chmod g-w ~/.t3`.
+
 Agents drive the app with `agent-device`: `snapshot`, `press`, `fill`, `type`, `scroll`, `swipe`, `back`, `find`, `wait`, `is`, `get`,
 `screenshot`, `settings appearance`, `orientation`. `open --relaunch` builds the app again, after a change to the code. `logs`,
 gestures with two fingers and recordings aren't there. The keys of the panel are those of an American keyboard.
