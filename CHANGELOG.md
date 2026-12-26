@@ -12,6 +12,12 @@
   named by `composeSwiftUI.remoteMac`.
 - `tree`, a command of the simulator: the elements on the screen, as JSON.
 
+### Removed
+
+- **Compose SwiftUI Studio**, the standalone app, and its installers. The IDE plugin has its previews and its simulators, and
+  Gradle the rest, with nothing to install: `t3Simulator`, `runComposeSwiftUISimulator`, and `composeSwiftUIMcpServer` in place
+  of `compose-swiftui-mcp`.
+
 ### Fixed
 
 - The component tree of a preview, its UI checks and the way from a view to its code were empty once the preview had recomposed.

@@ -355,8 +355,8 @@ a handshake. *Use it on a Mac too* sends the work to the remote Mac from a Mac I
 
 ### The simulator in the IDE
 
-There are two simulators to choose from, in the list of the *iOS Simulator* tool window, in the toolbar next to an *iOS App*
-configuration, and in the standalone app:
+There are two simulators to choose from, in the list of the *iOS Simulator* tool window and in the toolbar next to an *iOS App*
+configuration:
 
 | | Compose SwiftUI's | Xcode's |
 |---|---|---|
