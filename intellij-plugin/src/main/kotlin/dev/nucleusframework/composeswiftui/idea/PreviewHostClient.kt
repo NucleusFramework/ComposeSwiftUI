@@ -176,7 +176,7 @@ class PreviewHostClient(private val module: PreviewModule) {
             addProperty("response", access.path(response))
             addProperty("output", access.path(module.previewsDir))
             add("jobs", JsonArray().apply { jobs.forEach(::add) })
-            addProperty("batchSize", 8)
+            addProperty("batchSize", 24)
             addProperty("settleMilliseconds", settleMilliseconds)
             addProperty("interactive", interactive)
             port?.let { addProperty("port", it) }

@@ -237,26 +237,29 @@ previews of that file. You can run it yourself, for all of them or a few:
 The task:
 
 1. Links the **debug framework of the simulator target**: `iosSimulatorArm64`. The IDE turns on Kotlin/Native incremental compilation (`-Pkotlin.incremental.native=true`), which shortens
-   this link; turn it off in the settings if your build doesn't support it.
+   this link; turn it off in the settings if your build doesn't support it. From a terminal, add
+   `kotlin.incremental.native=true` to `gradle.properties`: linking is most of the time between a change and its image.
    A Mac preview uses the debug framework of the macOS target (`macosArm64`, or `macosX64`) instead (see
    [Previews on the Mac](#previews-on-the-mac)).
 2. Builds a small host app with `swiftc`: the Swift renderer and a runner that looks previews up by name. It is
-   compiled once per library version (about a minute), not when previews or your app's API change. The app is
+   compiled once per library version and list of `integrations`, not when previews or your app's API change. The app is
    relinked only when the framework changed (never for a dynamic framework, whose copy in the app is replaced), with
    `-lc++`, `-lsqlite3`, `-lz` and the framework's `linkerOpts` when it is static, and the module's Compose
    Multiplatform resources.
 3. Runs it as a process of the Mac, on the UIKit and SwiftUI of the iOS runtime of Xcode, as
    [the app in a window](#the-app-in-a-window) does: no simulator is created or booted. It keeps running between renders
    (half an hour at most without one), so a render without a Kotlin change doesn't start it again. The device is the
-   `device` argument, else `previewDevice`, else an iPhone 17. Previews with different devices render in parallel.
-4. The app composes up to 8 previews at once, each in its own window at its size, and snapshots each one as soon as
-   two frames 100 ms apart are identical, so a static preview takes a few hundred milliseconds. A preview that keeps
+   `device` argument, else `previewDevice`, else an iPhone 17. Previews with different devices render in parallel, and
+   from 24 previews on one device, two or three processes share them when the Mac has the cores for it (they leave
+   after 5 minutes without work).
+4. The app composes up to 24 previews at once, each in its own window at its size, and takes the image of each one as
+   soon as it has stopped changing for 0.2 s. When one is done, the next takes its place. A preview that keeps
    changing (a spinner, an endless animation) is captured at the settle limit, 1.5 s by default.
 5. The PNGs land in `build/composeSwiftUI/previews/<key>.png` with `results.json`, where the IDE plugin reads them.
    Rendering one file keeps the images of the others.
 
-If a preview crashes the app (a Kotlin exception), the previews it was composing are rendered again one at a time:
-only the culprit fails, with its exception.
+If a preview crashes the app (a Kotlin exception), the previews it was composing are rendered again, the suspect
+alone: only the culprit fails, with its exception.
 
 The host also writes `<key>.layout.json` next to each image: the frame of every view with the calls that produced
 it. Live literals, interactive mode and the inspector talk to the running host directly (no Gradle): the IDE writes
@@ -607,7 +610,7 @@ An iPad on its side was not compared.
 | Interactive mode says "touches unavailable" | The simulator runtime lacks the private touch API the host uses: the preview still streams; use *Run Preview* to interact. |
 | A preview shows a Kotlin exception | It threw while composing: the other previews still render. The stack trace has no line numbers; reproduce it in the app or a test. |
 | "not in the framework yet" | The preview was added after the framework was linked by another task: render again. |
-| A preview shows "Unsupported view kind" or a red "No native view" | The renderer is older than the library (stale Xcode copy), or a `NativeView` key registered by your app is missing in the preview host, which does not run your app's `init`. Avoid `NativeView` in previews, or guard it. |
+| A preview shows "Unsupported view kind" or a red "No native view" | The renderer is older than the library (stale Xcode copy), the view comes from an integration (MapKit, Charts…) missing in `composeSwiftUI { integrations.set(…) }`, or a `NativeView` key registered by your app is missing in the preview host, which does not run your app's `init`. Avoid `NativeView` in previews, or guard it. |
 | Xcode doesn't see `ComposeSwiftUIPreviews.swift` | If the `ComposeSwiftUI` folder was added to Xcode as a group (not a folder reference), add the file to the app target once. |
 | The first render is slow | It compiles the Swift renderer once per library version (about a minute), and the first render after an IDE restart warms up Gradle; later renders reuse both. |
 | Rendering times out | A render is limited to 5 minutes. A preview that blocks the main thread (a `runBlocking`, an infinite loop in composition) stalls all of them. |

@@ -71,14 +71,12 @@ import dev.nucleusframework.composeswiftui.desktop.core.MacHosts
 import dev.nucleusframework.composeswiftui.desktop.core.PreviewHostClient
 import dev.nucleusframework.composeswiftui.desktop.core.PreviewLayoutData
 import dev.nucleusframework.composeswiftui.desktop.core.ResolvedCall
-import dev.nucleusframework.composeswiftui.desktop.ui.PlatformUtils.toImageBitmap
-import java.io.ByteArrayInputStream
+import dev.nucleusframework.composeswiftui.simulator.LatestFrame
 import java.io.DataInputStream
 import java.io.OutputStream
 import java.net.ServerSocket
 import java.net.Socket
 import java.util.concurrent.Executors
-import javax.imageio.ImageIO
 
 @OptIn(ExperimentalComposeUiApi::class)
 @Composable
@@ -155,16 +153,17 @@ fun InteractiveScreen(state: DesktopState) {
             sock.tcpNoDelay = true
             output = sock.getOutputStream()
             status = "Live"
+            val frames = LatestFrame("live-preview-frames", PlatformUtils::decodeFrame) { bmp ->
+                frame = bmp
+                if (recording && recorded.size < 300) recorded.add(bmp)
+            }
             try {
                 val input = DataInputStream(sock.getInputStream().buffered())
                 while (alive) {
                     val type = input.readUnsignedByte()
                     val payload = ByteArray(input.readInt()).also(input::readFully)
                     when (type) {
-                        1 -> ImageIO.read(ByteArrayInputStream(payload))?.toImageBitmap()?.let { bmp ->
-                            frame = bmp
-                            if (recording && recorded.size < 300) recorded.add(bmp)
-                        }
+                        1 -> frames.offer(payload)
                         2 -> {
                             val json = JsonParser.parseString(String(payload)).asJsonObject
                             when (json.get("t")?.asString) {
@@ -184,6 +183,8 @@ fun InteractiveScreen(state: DesktopState) {
                 }
             } catch (_: Exception) {
                 if (alive) status = "Disconnected"
+            } finally {
+                frames.close()
             }
         }, "CSUI-InteractiveRead").apply { isDaemon = true; start() }
 

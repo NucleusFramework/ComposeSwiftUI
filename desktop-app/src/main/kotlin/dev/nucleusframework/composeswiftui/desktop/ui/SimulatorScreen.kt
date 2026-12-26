@@ -87,15 +87,13 @@ import dev.nucleusframework.composeswiftui.desktop.core.MacShell
 import dev.nucleusframework.composeswiftui.desktop.core.Simulator
 import dev.nucleusframework.composeswiftui.desktop.core.SimulatorStream
 import dev.nucleusframework.composeswiftui.desktop.core.Simulators
-import dev.nucleusframework.composeswiftui.desktop.ui.PlatformUtils.toImageBitmap
+import dev.nucleusframework.composeswiftui.simulator.LatestFrame
 import dev.nucleusframework.composeswiftui.simulator.OwnSimulator
-import java.io.ByteArrayInputStream
 import java.io.DataInputStream
 import java.io.OutputStream
 import java.net.Socket
 import java.util.concurrent.Executors
 import java.util.concurrent.atomic.AtomicInteger
-import javax.imageio.ImageIO
 
 /** The devices to choose from: the simulator of Compose SwiftUI and Xcode's, each under its name. */
 @Composable
@@ -175,12 +173,15 @@ fun SimulatorScreen(state: DesktopState) {
         }
     }
 
+    val frames = remember { LatestFrame("simulator-frames", PlatformUtils::decodeFrame) { if (stream != null) frame = it } }
+    DisposableEffect(Unit) { onDispose(frames::close) }
+
     /** One message of the screen shown. */
     fun receive(input: DataInputStream, device: Simulator) {
         val type = input.readUnsignedByte()
         val payload = ByteArray(input.readInt()).also(input::readFully)
         when (type) {
-            1 -> ImageIO.read(ByteArrayInputStream(payload))?.toImageBitmap()?.let { frame = it }
+            1 -> frames.offer(payload)
             2 -> {
                 val json = JsonParser.parseString(String(payload)).asJsonObject
                 if (json.get("t")?.asString == "info") {
@@ -212,8 +213,10 @@ fun SimulatorScreen(state: DesktopState) {
         stream = s
         status = "Connecting to ${device.name}…"
         var move = app.device != device.name
+        // How long there has been no connection: a still screen sends nothing.
         var last = System.currentTimeMillis()
         while (stream === s && OwnSimulator.running === app && System.currentTimeMillis() - last < 20_000) {
+            var connected = false
             runCatching {
                 Socket("127.0.0.1", app.port).use { sock ->
                     sock.tcpNoDelay = true
@@ -223,12 +226,13 @@ fun SimulatorScreen(state: DesktopState) {
                     while (true) {
                         receive(input, device)
                         status = device.name
-                        last = System.currentTimeMillis()
+                        connected = true
                         if (move) command("device ${device.name}") else info?.get("device")?.asString?.let { app.device = it }
                         move = false
                     }
                 }
             }
+            if (connected) last = System.currentTimeMillis()
             Thread.sleep(100)
         }
         if (stream === s) disconnect(if (OwnSimulator.running === app) "Disconnected" else "The app ended")

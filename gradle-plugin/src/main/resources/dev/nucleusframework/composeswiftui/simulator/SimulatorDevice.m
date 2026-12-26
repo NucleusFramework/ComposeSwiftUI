@@ -11,7 +11,10 @@
 #import <Metal/Metal.h>
 #import <QuartzCore/QuartzCore.h>
 #import <UIKit/UIKit.h>
+#import <mach-o/dyld.h>
 #import <mach/mach.h>
+#import <sys/sysctl.h>
+#import <sys/time.h>
 #import <objc/message.h>
 #import <objc/runtime.h>
 #import <dlfcn.h>
@@ -37,6 +40,17 @@ extern void serviceMain(xpc_connection_handler_t) __asm__("_xpc_main");
 extern xpc_endpoint_t xpc_endpoint_create_mach_port_4sim(mach_port_t);
 extern void xpc_connection_enable_sim2host_4sim(xpc_connection_t);
 extern xpc_object_t surfaceObject(IOSurfaceRef) __asm__("_IOSurfaceCreateXPCObject") NS_RETURNS_RETAINED;
+
+/** How long the app has been starting when it gets to [where]. */
+static void mark(const char *where) {
+    static int on = -1;
+    if (on < 0) on = getenv("COMPOSE_SWIFTUI_SIMULATOR_DEBUG") != NULL;
+    if (!on) return;
+    struct kinfo_proc p; size_t n = sizeof p; struct timeval now;
+    if (sysctl((int[]){CTL_KERN, KERN_PROC, KERN_PROC_PID, getpid()}, 4, &p, &n, NULL, 0)) return;
+    gettimeofday(&now, NULL);
+    fprintf(stderr, "simulator: %s after %ld ms\n", where, (now.tv_sec - p.kp_proc.p_starttime.tv_sec) * 1000 + (now.tv_usec - p.kp_proc.p_starttime.tv_usec) / 1000);
+}
 
 static CGSize size = {402, 874}; // points, in the current orientation
 static CGFloat scale = 3;
@@ -153,11 +167,12 @@ static void simServiceMain(xpc_connection_handler_t handler) {
 
 /** A display link of this process: there is no display server to give one. All of them fire together, see [tick]. */
 @interface SimulatorDisplayLink : CADisplayLink
-@property (readonly) BOOL scrolls;
+@property (readonly) BOOL scrolls, active;
 - (void)turn;
 @end
 
 static id display(void);
+static void wake(void);
 static NSMutableArray<SimulatorDisplayLink *> *links;
 static CFTimeInterval frameTime;
 
@@ -183,6 +198,7 @@ static CFTimeInterval frameTime;
         _mode = mode;
     }
     @synchronized (SimulatorDisplayLink.class) { if (!links) links = [NSMutableArray new]; [links addObject:self]; }
+    wake();
 }
 - (void)removeFromRunLoop:(NSRunLoop *)loop forMode:(NSRunLoopMode)mode {
     _added = NO;
@@ -214,7 +230,7 @@ static CFTimeInterval frameTime;
 - (CFTimeInterval)targetTimestamp { return frameTime + 1.0 / 60; }
 - (CFTimeInterval)duration { return 1.0 / 60; }
 - (BOOL)isPaused { return _paused; }
-- (void)setPaused:(BOOL)paused { _paused = paused; }
+- (void)setPaused:(BOOL)paused { _paused = paused; if (!paused) wake(); }
 - (BOOL)active { return _added && !_paused; }
 - (NSInteger)preferredFramesPerSecond { return _fps; }
 - (void)setPreferredFramesPerSecond:(NSInteger)fps { _fps = fps; }
@@ -484,6 +500,18 @@ static void waitLess(void) {
 }
 @end
 
+/** What the GPU has drawn into [texture]. */
+static CGImageRef imageOf(id<MTLTexture> texture) {
+    size_t w = texture.width, h = texture.height;
+    NSMutableData *data = [NSMutableData dataWithLength:w * h * 4];
+    [texture getBytes:data.mutableBytes bytesPerRow:w * 4 fromRegion:MTLRegionMake2D(0, 0, w, h) mipmapLevel:0];
+    CGDataProviderRef provider = CGDataProviderCreateWithCFData((__bridge CFDataRef)data);
+    CGColorSpaceRef space = CGColorSpaceCreateWithName(kCGColorSpaceSRGB);
+    CGImageRef image = CGImageCreate(w, h, 8, 32, w * 4, space, kCGImageAlphaPremultipliedFirst | kCGBitmapByteOrder32Little, provider, NULL, NO, kCGRenderingIntentDefault);
+    CGColorSpaceRelease(space); CGDataProviderRelease(provider);
+    return image;
+}
+
 /**
  * The image of [contexts], drawn by the GPU as on the screen: by [c], or by a compositor of its own. A new one doesn't have
  * what the screen's went through: the end of an animation of Liquid Glass comes out a few levels off.
@@ -501,13 +529,7 @@ static CGImageRef newImage(NSArray<CAContext *> *shown, CGSize pixels, CGFloat f
     if (!c) { c = [[Compositor alloc] initWithTexture:texture]; c.factor = factor; }
     dispatch_sync(server(), ^{ draw(c); });
     id<MTLCommandBuffer> b = [queue() commandBuffer]; [b commit]; [b waitUntilCompleted];
-    NSMutableData *data = [NSMutableData dataWithLength:w * h * 4];
-    [texture getBytes:data.mutableBytes bytesPerRow:w * 4 fromRegion:MTLRegionMake2D(0, 0, w, h) mipmapLevel:0];
-    CGDataProviderRef provider = CGDataProviderCreateWithCFData((__bridge CFDataRef)data);
-    CGColorSpaceRef space = CGColorSpaceCreateWithName(kCGColorSpaceSRGB);
-    CGImageRef image = CGImageCreate(w, h, 8, 32, w * 4, space, kCGImageAlphaPremultipliedFirst | kCGBitmapByteOrder32Little, provider, NULL, NO, kCGRenderingIntentDefault);
-    CGColorSpaceRelease(space); CGDataProviderRelease(provider);
-    return image;
+    return imageOf(texture);
 }
 
 /** `drawHierarchy(in:afterScreenUpdates:)`, which asks the display server on a device. */
@@ -534,12 +556,150 @@ static BOOL drawHierarchy(UIView *me, CGRect rect) {
     return YES;
 }
 
+// MARK: - The preview host
+
+/**
+ * Nobody looks at the screen of the preview host, which has a window for each preview: it isn't drawn. The host asks for its
+ * windows with the two functions below, that don't keep its main thread waiting for the picture.
+ */
+static BOOL offscreen;
+
+@interface Watch : NSObject { @public Compositor *compositor; id<MTLTexture> texture; NSData *picture; BOOL looking; int64_t looks, same, dirty; } @end
+@implementation Watch @end
+
+/**
+ * Looks at [w] from the display server, and gives what the looks so far found: how many there were, how many of the last
+ * ones saw the same picture, and how many saw something change. A window where nothing changed isn't even drawn.
+ */
+__attribute__((visibility("default"))) void ComposeSwiftUISimulatorLook(UIWindow *w, int64_t *found) {
+    wake();
+    static char key;
+    Watch *watch = objc_getAssociatedObject(w, &key);
+    if (!watch) { watch = [Watch new]; objc_setAssociatedObject(w, &key, watch, OBJC_ASSOCIATION_RETAIN); }
+    BOOL looking;
+    @synchronized (watch) { found[0] = watch->looks; found[1] = watch->same; found[2] = watch->dirty; looking = watch->looking; watch->looking = YES; }
+    if (looking) return;
+    CAContext *context = contextOf(w);
+    if (!context) { @synchronized (watch) { watch->looking = NO; } return; }
+    keepUpright(context);
+    [CATransaction flush];
+    const CGFloat factor = 0.25;
+    size_t width = MAX(1, ceil(w.bounds.size.width * factor)), height = MAX(1, ceil(w.bounds.size.height * factor));
+    NSArray *ids = @[@(context.contextId)];
+    dispatch_async(server(), ^{ @autoreleasepool {
+        BOOL new = watch->texture.width != width || watch->texture.height != height;
+        if (new) {
+            watch->texture = newTexture(width, height, NULL);
+            watch->compositor = [[Compositor alloc] initWithTexture:watch->texture]; watch->compositor.factor = factor;
+            [watch->compositor show:ids];
+        }
+        [CATransaction flush];
+        drawing = YES;
+        BOOL drawn = [watch->compositor drawInto:watch->texture at:CACurrentMediaTime() force:new];
+        drawing = NO;
+        void (^seen)(BOOL) = ^(BOOL changed) { @synchronized (watch) { watch->looks++; watch->dirty += drawn; watch->same = changed ? 0 : watch->same + 1; watch->looking = NO; } };
+        if (!drawn) return seen(NO);
+        id<MTLTexture> texture = watch->texture;
+        id<MTLCommandBuffer> b = [queue() commandBuffer];
+        [b addCompletedHandler:^(id<MTLCommandBuffer> _) {
+            NSMutableData *now = [NSMutableData dataWithLength:width * height * 4];
+            [texture getBytes:now.mutableBytes bytesPerRow:width * 4 fromRegion:MTLRegionMake2D(0, 0, width, height) mipmapLevel:0];
+            BOOL changed = ![now isEqual:watch->picture];
+            watch->picture = now;
+            seen(changed);
+        }];
+        [b commit];
+    } });
+}
+
+/**
+ * Gives the picture of [w] to [then], on a thread of its own, if it changed since the last call; or in any case with [force].
+ * A live preview is followed so: nothing is drawn or compressed for a window that stands still.
+ */
+__attribute__((visibility("default"))) void ComposeSwiftUISimulatorFollow(UIWindow *w, double factor, BOOL force, void (^then)(CGImageRef)) {
+    static char key; static _Atomic int going;
+    wake();
+    CAContext *context = contextOf(w);
+    // Two pictures at once at most: a viewer that is slower misses some.
+    if (!context || going >= 2) return;
+    Watch *watch = objc_getAssociatedObject(w, &key);
+    if (!watch) { watch = [Watch new]; objc_setAssociatedObject(w, &key, watch, OBJC_ASSOCIATION_RETAIN); }
+    keepUpright(context);
+    [CATransaction flush];
+    NSArray *ids = @[@(context.contextId)];
+    CGSize s = w.bounds.size;
+    going++;
+    dispatch_async(server(), ^{ @autoreleasepool {
+        size_t width = MAX(1, ceil(s.width * factor)), height = MAX(1, ceil(s.height * factor));
+        BOOL new = !watch->compositor || watch->texture.width != width || watch->texture.height != height;
+        // The first texture stays the one of the compositor: each picture has its own, read while the next is drawn.
+        id<MTLTexture> texture = newTexture(width, height, NULL);
+        if (new) {
+            watch->texture = texture;
+            watch->compositor = [[Compositor alloc] initWithTexture:texture]; watch->compositor.factor = factor;
+            [watch->compositor show:ids];
+        }
+        [CATransaction flush];
+        drawing = YES;
+        BOOL drawn = [watch->compositor drawInto:texture at:CACurrentMediaTime() force:new || force];
+        drawing = NO;
+        if (!drawn) { going--; return; }
+        id<MTLCommandBuffer> b = [queue() commandBuffer];
+        [b addCompletedHandler:^(id<MTLCommandBuffer> _) {
+            dispatch_async(dispatch_get_global_queue(QOS_CLASS_USER_INTERACTIVE, 0), ^{ @autoreleasepool {
+                CGImageRef image = imageOf(texture);
+                then(image);
+                CGImageRelease(image);
+                going--;
+            } });
+        }];
+        [b commit];
+    } });
+}
+
+/** Draws [w], with [factor] pixels to a point, and gives its picture to [then] on a thread of its own. */
+__attribute__((visibility("default"))) void ComposeSwiftUISimulatorDraw(UIWindow *w, double factor, void (^then)(CGImageRef)) {
+    CAContext *context = contextOf(w);
+    if (!context) return then(NULL);
+    keepUpright(context);
+    [CATransaction flush];
+    NSArray *ids = @[@(context.contextId)];
+    CGSize s = w.bounds.size;
+    dispatch_async(server(), ^{ @autoreleasepool {
+        id<MTLTexture> texture = newTexture(MAX(1, ceil(s.width * factor)), MAX(1, ceil(s.height * factor)), NULL);
+        Compositor *c = [[Compositor alloc] initWithTexture:texture]; c.factor = factor;
+        [c show:ids];
+        [CATransaction flush];
+        drawing = YES;
+        [c drawInto:texture at:CACurrentMediaTime() force:YES];
+        drawing = NO;
+        id<MTLCommandBuffer> b = [queue() commandBuffer];
+        [b addCompletedHandler:^(id<MTLCommandBuffer> _) {
+            dispatch_async(dispatch_get_global_queue(QOS_CLASS_USER_INITIATED, 0), ^{ @autoreleasepool {
+                CGImageRef image = imageOf(texture);
+                then(image);
+                CGImageRelease(image);
+            } });
+        }];
+        [b commit];
+    } });
+}
+
+// MARK: - The display server
+
 static Compositor *screen;
 static id<MTLTexture> buffers[3];
 static IOSurfaceRef surfaces[3];
 // Those of the display server: only its queue touches them.
 static BOOL busy[3], stale;
 static _Atomic BOOL unmeasured;
+/**
+ * What is under the status bar is measured by drawing it once more, after which the renderer of the screen takes everything
+ * for new, and draws it again: such an [echo] asks for no measure of its own, or a still screen would be drawn for ever.
+ * It could hide a change that came at the same time: a last measure follows, at [confirm].
+ */
+static _Atomic BOOL echo;
+static _Atomic double confirm;
 /** The contexts of the windows the display server was last told of. */
 static NSArray<NSNumber *> *windows;
 
@@ -595,8 +755,11 @@ static void runCycle(void) {
     if (cycle.requiresContinuousUpdates != any) cycle.requiresContinuousUpdates = any;
 }
 
+static CFTimeInterval drawnAt;
+
 /** One frame of the display server: the screen is drawn if something changed. */
 static void drawScreen(void) {
+    drawnAt = CACurrentMediaTime();
     int i = 0; while (i < 3 && busy[i]) i++;
     if (i == 3 || !screen) return;
     drawing = YES;
@@ -604,7 +767,10 @@ static void drawScreen(void) {
     drawing = NO;
     if (!drawn) return;
     stale = NO; busy[i] = YES;
-    unmeasured = YES;
+    static BOOL confirmed;
+    if (!echo) { unmeasured = YES; confirmed = NO; confirm = 0; }
+    else if (!confirmed) { confirmed = YES; confirm = CACurrentMediaTime() + 1; }
+    echo = NO;
     id<MTLCommandBuffer> b = [queue() commandBuffer];
     [b addCompletedHandler:^(id<MTLCommandBuffer> _) {
         xpc_object_t m = message("frame", NULL); xpc_dictionary_set_int64(m, "index", i);
@@ -618,8 +784,21 @@ static void startDisplay(void) {
     static dispatch_source_t timer;
     timer = dispatch_source_create(DISPATCH_SOURCE_TYPE_TIMER, 0, DISPATCH_TIMER_STRICT, server());
     dispatch_source_set_timer(timer, DISPATCH_TIME_NOW, NSEC_PER_SEC / 60, 0);
-    dispatch_source_set_event_handler(timer, ^{ drawScreen(); });
+    // Right after each frame of the app, see [tick]; and by itself when the app is at work on something else.
+    dispatch_source_set_event_handler(timer, ^{ if (CACurrentMediaTime() - drawnAt > 1.5 / 60) drawScreen(); });
     dispatch_resume(timer);
+}
+
+static NSTimer *frameTimer;
+static _Atomic double awake;
+
+/** The frames of an app nobody looks at only go on as long as someone needs them. */
+static void wake(void) {
+    if (!offscreen) return;
+    double now = CACurrentMediaTime();
+    BOOL asleep = now > awake;
+    awake = now + 1;
+    if (asleep) dispatch_async(dispatch_get_main_queue(), ^{ frameTimer.fireDate = NSDate.date; });
 }
 
 /** One frame of the app: the display links fire, the layers are committed. */
@@ -628,12 +807,18 @@ static void tick(void) {
     NSArray *now; @synchronized (SimulatorDisplayLink.class) { now = links.copy; }
     for (SimulatorDisplayLink *l in now) if (!l.scrolls) [l turn];
     runCycle();
-    static int count; if (count++ % 10 == 0) { if (unmeasured) { unmeasured = NO; measureLuma(); } updateStatusBar(); }
+    if (offscreen) {
+        [CATransaction flush];
+        for (SimulatorDisplayLink *l in now) if (l.active) { wake(); break; }
+        if (CACurrentMediaTime() > awake) frameTimer.fireDate = [NSDate dateWithTimeIntervalSinceNow:0.5];
+        return;
+    }
+    static int count; if (count++ % 10 == 0) { if (unmeasured || (confirm && CACurrentMediaTime() > confirm)) { unmeasured = NO; confirm = 0; measureLuma(); } updateStatusBar(); }
     NSArray *ids = [visibleContexts() valueForKey:@"contextId"];
     [CATransaction flush];
-    if ([ids isEqual:windows]) return;
+    BOOL same = [ids isEqual:windows];
     windows = ids;
-    dispatch_async(server(), ^{ [screen show:ids]; [CATransaction flush]; });
+    dispatch_async(server(), ^{ if (!same) { [screen show:ids]; [CATransaction flush]; } drawScreen(); });
 }
 
 // MARK: - Fingers and keys
@@ -900,6 +1085,7 @@ static void lumasOf(NSArray<NSValue *> *places, void (^then)(NSArray<NSNumber *>
         drawing = YES;
         [under drawInto:texture at:CACurrentMediaTime() force:YES];
         drawing = NO;
+        echo = YES;
         id<MTLCommandBuffer> b = [queue() commandBuffer];
         [b addCompletedHandler:^(id<MTLCommandBuffer> _) {
             NSMutableData *data = [NSMutableData dataWithLength:w * h * 4];
@@ -989,19 +1175,23 @@ static void updateStatusBar(void) {
         statusWindow.semanticContentAttribute = statusBar.semanticContentAttribute = leftwards ? UISemanticContentAttributeForceRightToLeft : UISemanticContentAttributeForceLeftToRight;
         statusWindow.hidden = NO;
     }
-    statusWindow.frame = (CGRect){CGPointZero, size};
+    // What is set again is drawn again, even the same.
+    static CGSize placed; BOOL moved = !CGSizeEqualToSize(placed, size); placed = size;
+    if (moved) statusWindow.frame = (CGRect){CGPointZero, size};
     static CAShapeLayer *handle;
-    if (idiom == UIUserInterfaceIdiomPad) {
+    if (idiom == UIUserInterfaceIdiomPad && moved) {
         // The handle that resizes the window: 30 points of a circle around the centre of the corner, or a quarter of it.
         if (!handle) { handle = [CAShapeLayer layer]; [statusWindow.layer addSublayer:handle]; }
         CGFloat corner = MAX(corners, 18), r = corner - 6, half = MIN(M_PI_4, 14.982 / r);
         handle.path = [UIBezierPath bezierPathWithArcCenter:CGPointMake(size.width - corner, size.height - corner) radius:r startAngle:M_PI_4 - half endAngle:M_PI_4 + half clockwise:YES].CGPath;
         handle.fillColor = nil; handle.strokeColor = [UIColor colorWithWhite:0.5 alpha:1].CGColor; handle.lineWidth = 3.5; handle.lineCap = kCALineCapRound; handle.contentsScale = scale;
     }
-    statusBar.frame = CGRectMake(0, 0, size.width, statusBar.intrinsicContentSize.height > 0 ? statusBar.intrinsicContentSize.height : insets.top);
+    CGRect bar = CGRectMake(0, 0, size.width, statusBar.intrinsicContentSize.height > 0 ? statusBar.intrinsicContentSize.height : insets.top);
+    if (!CGRectEqualToRect(statusBar.frame, bar)) statusBar.frame = bar;
     UIViewController *hides = decides(@selector(childViewControllerForStatusBarHidden)), *styles = decides(@selector(childViewControllerForStatusBarStyle));
     BOOL hidden = fold || hides.prefersStatusBarHidden || (idiom == UIUserInterfaceIdiomPhone && size.width > size.height);
-    statusBar.hidden = hidden; handle.hidden = hidden;
+    if (statusBar.hidden != hidden) statusBar.hidden = hidden;
+    if (handle.hidden != hidden) handle.hidden = hidden;
     if (hidden != barHidden) { barHidden = hidden; if (CGRectIsEmpty(sensors)) remeasure(); }
     UIStatusBarStyle s = styles.preferredStatusBarStyle;
     // By default the bar chooses, from what is under it: see [measureLuma].
@@ -1064,14 +1254,12 @@ static void replace(Class c, NSString *selector, id block) {
 static void keepDrawingUpright(void) {
     static __thread const void *drawing;
     SEL s = @selector(drawInContext:);
-    unsigned n = 0;
-    Class *all = objc_copyClassList(&n);
-    for (unsigned i = 0; i < n; i++) {
-        Class k = all[i];
-        while (k && k != CALayer.class) k = class_getSuperclass(k);
-        if (!k) continue;
+    // Not `objc_copyClassList`, which makes the tens of thousands of classes of the frameworks ready for use.
+    NSMutableArray<Class> *all = [NSMutableArray arrayWithObject:CALayer.class];
+    for (uint32_t i = 0, n = _dyld_image_count(); i < n; i++) objc_enumerateClasses(_dyld_get_image_header(i), NULL, NULL, CALayer.class, ^(Class k, BOOL *stop) { if (k != CALayer.class) [all addObject:k]; });
+    for (Class k in all) {
         unsigned count = 0;
-        Method *methods = class_copyMethodList(all[i], &count);
+        Method *methods = class_copyMethodList(k, &count);
         for (unsigned j = 0; j < count; j++) {
             if (method_getName(methods[j]) != s) continue;
             void (*original)(id, SEL, CGContextRef) = (void *)method_getImplementation(methods[j]);
@@ -1090,7 +1278,6 @@ static void keepDrawingUpright(void) {
         }
         free(methods);
     }
-    free(all);
 
     // It keeps the buffer of a layer that changes size, with room to spare that ends up on the wrong side: a new one each time.
     void (*display)(id, SEL) = (void *)class_getMethodImplementation(CALayer.class, @selector(display));
@@ -1124,6 +1311,7 @@ static void silence(NSString *c, NSArray<NSString *> *words) {
 /** What SpringBoard makes of an app when UIKit asks it for a scene: launched, one scene, active. */
 static void run(UIApplication *app) {
     @autoreleasepool {
+        mark("UIKit");
         id<UIApplicationDelegate> delegate = app.delegate;
         NSNotificationCenter *center = NSNotificationCenter.defaultCenter;
         // Calls the delegate and connects UIKit to its events.
@@ -1157,10 +1345,11 @@ static void run(UIApplication *app) {
         if (!sceneClass && [delegate respondsToSelector:@selector(applicationDidBecomeActive:)]) [delegate applicationDidBecomeActive:app];
         [center postNotificationName:UIApplicationDidBecomeActiveNotification object:app];
 
-        makeScreen();
-        startDisplay();
-        NSTimer *timer = [NSTimer timerWithTimeInterval:1.0 / 60 repeats:YES block:^(NSTimer *_) { tick(); }];
-        [NSRunLoop.mainRunLoop addTimer:timer forMode:NSRunLoopCommonModes];
+        offscreen = getenv("COMPOSE_SWIFTUI_SIMULATOR_OFFSCREEN") != NULL;
+        if (offscreen) waitLess(); else { makeScreen(); startDisplay(); }
+        frameTimer = [NSTimer timerWithTimeInterval:1.0 / 60 repeats:YES block:^(NSTimer *_) { tick(); }];
+        [NSRunLoop.mainRunLoop addTimer:frameTimer forMode:NSRunLoopCommonModes];
+        mark("scene");
     }
 }
 
@@ -1236,6 +1425,7 @@ static id sensorArea(void) {
 __attribute__((constructor)) static void start(void) {
     // Also loaded into the services of the runtime, which only need the replaced functions.
     if (strcmp(getenv("COMPOSE_SWIFTUI_SIMULATOR_APP") ?: "", NSProcessInfo.processInfo.arguments[0].UTF8String)) return;
+    mark("loaded");
     readDevice();
     replaceStatic(@"CADisplay", @"displays", ^id(id me) { return @[display()]; });
     replaceStatic(@"CADisplay", @"mainDisplay", ^id(id me) { return display(); });
@@ -1288,7 +1478,9 @@ __attribute__((constructor)) static void start(void) {
     replace(UIScreen.class, @"_exclusionArea", ^id(id me) { return sensorArea(); });
     for (NSString *s in @[@"_displayCornerRadius", @"_displayCornerRadiusIgnoringZoom", @"_traitCollectionDisplayCornerRadius"]) replace(UIScreen.class, s, ^CGFloat(id me) { return corners; });
     replace(UIScreen.class, @"_isEmbeddedScreen", ^BOOL(id me) { return YES; });
+    mark("first functions");
     starting = YES; [UIScreen mainScreen]; starting = NO;
+    mark("main screen");
 
     // The windows are drawn by this process: their contexts are its own.
     contexts = [NSHashTable weakObjectsHashTable];
@@ -1321,6 +1513,7 @@ __attribute__((constructor)) static void start(void) {
     replace(UIView.class, @"drawViewHierarchyInRect:afterScreenUpdates:", ^BOOL(UIView *me, CGRect rect, BOOL after) { return drawHierarchy(me, rect); });
 
     keepDrawingUpright();
+    mark("layers");
     replace(UIApplication.class, @"_runWithMainScene:transitionContext:completion:", ^(UIApplication *me, id scene, id context, id completion) { run(me); });
 
     UITraitCollection *(*seen)(id, SEL) = (void *)class_getMethodImplementation(UIScreen.class, @selector(traitCollection));

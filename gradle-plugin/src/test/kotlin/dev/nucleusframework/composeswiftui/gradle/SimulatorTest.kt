@@ -73,4 +73,13 @@ class SimulatorTest {
         forgetXcodeBuild(xcode)
         assertEquals(mapOf("HOME" to "/h", "ORG_GRADLE_PROJECT_a" to "b"), xcode)
     }
+
+    @Test
+    fun `many previews are shared by a few hosts`() {
+        val hosts = { previews: Int, processors: Int -> RenderComposeSwiftUIPreviewsTask.hostCount(previews, processors) }
+        assertEquals(1, hosts(3, 10))
+        assertEquals(2, hosts(24, 10))
+        assertEquals(3, hosts(500, 10))
+        assertEquals(1, hosts(500, 4))
+    }
 }

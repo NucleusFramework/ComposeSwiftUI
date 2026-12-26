@@ -29,6 +29,7 @@ import dev.nucleusframework.composeswiftui.idea.remote.MacShell
 import dev.nucleusframework.composeswiftui.idea.remote.Simulator
 import dev.nucleusframework.composeswiftui.idea.remote.SimulatorStream
 import dev.nucleusframework.composeswiftui.idea.remote.Simulators
+import dev.nucleusframework.composeswiftui.simulator.LatestFrame
 import dev.nucleusframework.composeswiftui.simulator.OwnSimulator
 import java.awt.BorderLayout
 import java.awt.Graphics
@@ -238,8 +239,10 @@ class SimulatorPanel : JPanel(BorderLayout()), Disposable {
         this.device = device
         ApplicationManager.getApplication().executeOnPooledThread {
             var move = app.device != device.name
+            // How long there has been no connection: a still screen sends nothing.
             var lastFrame = System.currentTimeMillis()
             while (this.stream === stream && OwnSimulator.running === app && System.currentTimeMillis() - lastFrame < 20_000) {
+                var connected = false
                 runCatching {
                     Socket("127.0.0.1", app.port).use { socket ->
                         socket.tcpNoDelay = true
@@ -247,7 +250,7 @@ class SimulatorPanel : JPanel(BorderLayout()), Disposable {
                         output = socket.getOutputStream()
                         while (true) {
                             receive(input)
-                            lastFrame = System.currentTimeMillis()
+                            connected = true
                             if (this.socket !== socket) {
                                 this.socket = socket
                                 setStatus(device.name)
@@ -258,6 +261,7 @@ class SimulatorPanel : JPanel(BorderLayout()), Disposable {
                         }
                     }
                 }
+                if (connected) lastFrame = System.currentTimeMillis()
                 Thread.sleep(100)
             }
             if (this.stream === stream) disconnect(if (OwnSimulator.running === app) "Disconnected" else "The app ended")
@@ -274,12 +278,16 @@ class SimulatorPanel : JPanel(BorderLayout()), Disposable {
         }
     }
 
+    private val frames = LatestFrame("simulator-frames", { ImageIO.read(ByteArrayInputStream(it)) }) { frame ->
+        SwingUtilities.invokeLater { if (stream != null) screen.frame = frame }
+    }
+
     /** One message of the screen shown. */
     private fun receive(input: DataInputStream) {
         val type = input.readUnsignedByte()
         val payload = ByteArray(input.readInt()).also(input::readFully)
         when (type) {
-            1 -> ImageIO.read(ByteArrayInputStream(payload))?.let { frame -> SwingUtilities.invokeLater { screen.frame = frame } }
+            1 -> frames.offer(payload)
             2 -> {
                 val json = JsonParser.parseString(String(payload)).asJsonObject
                 if (json.get("t")?.asString != "info") return
@@ -397,6 +405,7 @@ class SimulatorPanel : JPanel(BorderLayout()), Disposable {
     private fun setStatus(text: String) = SwingUtilities.invokeLater { status.text = text }
 
     override fun dispose() {
+        frames.close()
         OwnSimulator.listeners -= appListener
         disconnect(null)
     }

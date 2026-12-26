@@ -22,6 +22,9 @@ final class InteractiveSession {
     private var connection: NWConnection?
     private var timer: Timer?
     private var lastFrame: Data?
+    /// Whether the viewer has had a first image.
+    private var followed = false
+    private var ticks = 0, shown = 0
     private var lastSent = 0.0
     private var buffer = Data()
 
@@ -55,6 +58,7 @@ final class InteractiveSession {
         self.connection?.cancel()
         self.connection = connection
         lastFrame = nil
+        followed = false
         connection.stateUpdateHandler = { [weak self] state in
             MainActor.assumeIsolated {
                 switch state {
@@ -119,8 +123,21 @@ final class InteractiveSession {
         let now = CACurrentMediaTime()
         guard now - lastSent >= 1.0 / 60 else { return }
         lastSent = now
-        guard let image = surface.snapshot(scale: min(surface.scale, 2), afterScreenUpdates: false),
-              let jpeg = ImageEncoding.jpeg(image, quality: 0.85), jpeg != lastFrame else { return }
+        let force = !followed
+        followed = true
+        ticks += 1
+        let number = ticks
+        surface.follow(scale: min(surface.scale, 2), force: force) { [weak self] image in
+            // Compressed where it was drawn, not on the main thread.
+            guard let image, let jpeg = ImageEncoding.jpeg(image, quality: 0.85) else { return }
+            DispatchQueue.main.async { MainActor.assumeIsolated { self?.show(jpeg, number, on: connection) } }
+        }
+    }
+
+    /// Two images are compressed at once: one that comes after a newer one is dropped.
+    private func show(_ jpeg: Data, _ number: Int, on connection: NWConnection) {
+        guard connection === self.connection, number > shown, jpeg != lastFrame else { return }
+        shown = number
         lastFrame = jpeg
         send(type: 1, jpeg)
     }

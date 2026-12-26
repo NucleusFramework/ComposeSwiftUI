@@ -33,6 +33,8 @@
 #import <mach/mach.h>
 #import <netinet/in.h>
 #import <spawn.h>
+#import <sys/mman.h>
+#import <sys/stat.h>
 #import <stdatomic.h>
 #import <xpc/xpc.h>
 
@@ -128,6 +130,7 @@ static NSDictionary<NSString *, NSArray<NSString *> *> *programs(void) {
 static dispatch_queue_t broker;
 static NSMutableDictionary<NSString *, xpc_object_t> *endpoints;
 static NSMutableDictionary<NSString *, NSMutableArray *> *waiting; // the requests for a service that is starting
+static NSMutableSet<NSArray<NSString *> *> *begun; // the programs of the services
 static xpc_connection_t app;
 static void received(xpc_object_t message);
 
@@ -144,6 +147,15 @@ static void answer(xpc_object_t request, xpc_endpoint_t endpoint) {
     xpc_connection_send_message(xpc_dictionary_get_remote_connection(request), r);
 }
 
+/** Starts the program of a service, which can have several. */
+static BOOL begin(NSArray<NSString *> *program) {
+    if (!program) return NO;
+    if ([begun containsObject:program]) return YES;
+    if (!launch(program)) return NO;
+    [begun addObject:program];
+    return YES;
+}
+
 static void request(xpc_connection_t peer, xpc_object_t m) {
     const char *kind = xpc_dictionary_get_string(m, "kind"), *name = xpc_dictionary_get_string(m, "name");
     if (!kind) return;
@@ -155,8 +167,7 @@ static void request(xpc_connection_t peer, xpc_object_t m) {
     } else if (!strcmp(kind, "service")) {
         if (endpoints[n]) return answer(m, endpoints[n]);
         if (waiting[n]) return [waiting[n] addObject:m];
-        NSArray<NSString *> *program = programs()[n];
-        if (!program || !launch(program)) return answer(m, nil);
+        if (!begin(programs()[n])) return answer(m, nil);
         waiting[n] = [NSMutableArray arrayWithObject:m];
     } else {
         app = peer;
@@ -170,7 +181,7 @@ static void serve(void) {
     void (*start)(xpc_connection_t, uint64_t) = metal ? dlsym(metal, "init_with_xpc_connection") : NULL;
     Class surfaces = NSClassFromString(@"IOSurfaceRemoteServer");
     if (!start || !surfaces) fail(@"This macOS has no Metal for the simulator.");
-    endpoints = [NSMutableDictionary new]; waiting = [NSMutableDictionary new];
+    endpoints = [NSMutableDictionary new]; waiting = [NSMutableDictionary new]; begun = [NSMutableSet new];
     dispatch_queue_t q = dispatch_get_global_queue(QOS_CLASS_USER_INTERACTIVE, 0);
     xpc_connection_t m = listener(q), s = listener(q);
     start(m, MTLCreateSystemDefaultDevice().registryID);
@@ -189,6 +200,97 @@ static void serve(void) {
     xpc_connection_resume(l);
     mach_port_t port = xpc_endpoint_copy_listener_port_4sim(xpc_endpoint_create(l));
     if (mach_ports_register(mach_task_self(), &port, 1) != KERN_SUCCESS) fail(@"Can't pass the services to the app.");
+}
+
+// MARK: - The files of the runtime
+
+typedef struct { uint32_t file, page, count; } Run;
+static const int PAGE = 14; // of 16 KB
+
+/** The libraries of the runtime, in a few files of gigabytes. */
+static NSArray<NSString *> *libraryFiles(void) {
+    NSString *folder = [root stringByAppendingString:@"/System/Library/Caches/com.apple.dyld"];
+    NSMutableArray *found = [NSMutableArray new];
+    for (NSString *name in [[NSFileManager.defaultManager contentsOfDirectoryAtPath:folder error:nil] sortedArrayUsingSelector:@selector(compare:)])
+        if ([name hasPrefix:@"dyld_sim_shared_cache_arm64"] && ![@[@"map", @"atlas"] containsObject:name.pathExtension]) [found addObject:[folder stringByAppendingPathComponent:name]];
+    return found;
+}
+
+/** Calls [each] with the pages of [file], and which of them are in memory. */
+static void residents(int file, void (^each)(const char *there, size_t count)) {
+    struct stat s;
+    if (fstat(file, &s) || !s.st_size) return;
+    size_t count = (s.st_size + (1 << PAGE) - 1) >> PAGE;
+    void *at = mmap(NULL, s.st_size, PROT_READ, MAP_SHARED, file, 0);
+    char *there = calloc(count, 1);
+    if (at != MAP_FAILED) { if (!mincore(at, s.st_size, there)) each(there, count); munmap(at, s.st_size); }
+    free(there);
+}
+
+/**
+ * An app that starts needs half a gigabyte of the libraries of iOS, in thousands of pieces that it reads one after the other:
+ * more than ten seconds when they are not in memory. The pieces an earlier start needed are read ahead here, many at a time.
+ */
+static void readAhead(void) {
+    struct stat known;
+    NSString *build = environment[@"SIMULATOR_RUNTIME_BUILD_VERSION"];
+    NSString *folder = [NSHomeDirectory() stringByAppendingPathComponent:@".compose-swiftui/simulator"];
+    NSString *list = [folder stringByAppendingPathComponent:[@"pages-" stringByAppendingString:build.length ? build : @"unknown"]];
+    if (stat(list.fileSystemRepresentation, &known)) {
+        // None yet: what is in memory once the app is up and has been used a little.
+        dispatch_after(dispatch_time(DISPATCH_TIME_NOW, 20 * NSEC_PER_SEC), dispatch_get_global_queue(QOS_CLASS_UTILITY, 0), ^{
+            NSMutableData *runs = [NSMutableData new]; __block uint32_t number = 0; __block size_t total = 0;
+            for (NSString *path in libraryFiles()) {
+                int file = open(path.fileSystemRepresentation, O_RDONLY);
+                residents(file, ^(const char *there, size_t count) {
+                    for (size_t i = 0; i < count;) {
+                        if (!(there[i] & MINCORE_INCORE)) { i++; continue; }
+                        // Two pieces that nearly touch are one.
+                        size_t end = i + 1;
+                        for (size_t j = end; j < count && j < end + 3; j++) if (there[j] & MINCORE_INCORE) end = j + 1;
+                        Run r = {number, (uint32_t)i, (uint32_t)(end - i)};
+                        [runs appendBytes:&r length:sizeof r]; total += end - i;
+                        i = end;
+                    }
+                });
+                close(file); number++;
+            }
+            // Not what other apps have read of them over the day.
+            if (total << PAGE >= 1ull << 30) return;
+            [NSFileManager.defaultManager createDirectoryAtPath:folder withIntermediateDirectories:YES attributes:nil error:nil];
+            [runs writeToFile:list atomically:YES];
+        });
+        return;
+    }
+    dispatch_async(dispatch_get_global_queue(QOS_CLASS_USER_INITIATED, 0), ^{
+        NSData *runs = [NSData dataWithContentsOfFile:list];
+        const Run *all = runs.bytes; size_t count = runs.length / sizeof(Run);
+        NSMutableData *missing = [NSMutableData new]; NSMutableArray<NSNumber *> *files = [NSMutableArray new];
+        for (NSString *path in libraryFiles()) {
+            int file = open(path.fileSystemRepresentation, O_RDONLY); uint32_t number = (uint32_t)files.count;
+            [files addObject:@(file)];
+            residents(file, ^(const char *there, size_t pages) {
+                for (size_t i = 0; i < count; i++) {
+                    if (all[i].file != number || (size_t)all[i].page + all[i].count > pages) continue;
+                    for (uint32_t p = 0; p < all[i].count; p++) if (!(there[all[i].page + p] & MINCORE_INCORE)) { [missing appendBytes:&all[i] length:sizeof(Run)]; break; }
+                }
+            });
+        }
+        const Run *left = missing.bytes; size_t n = missing.length / sizeof(Run);
+        static _Atomic size_t next;
+        dispatch_group_t done = dispatch_group_create();
+        dispatch_queue_t readers = dispatch_queue_create("simulator.read", DISPATCH_QUEUE_CONCURRENT);
+        for (int t = 0; t < 12 && n; t++) dispatch_group_async(done, readers, ^{
+            const size_t room = 1 << 20;
+            char *into = malloc(room);
+            for (size_t i; (i = next++) < n;) {
+                off_t at = (off_t)left[i].page << PAGE, end = at + ((off_t)left[i].count << PAGE);
+                while (at < end) { ssize_t got = pread(files[left[i].file].intValue, into, MIN((off_t)room, end - at), at); if (got <= 0) break; at += got; }
+            }
+            free(into);
+        });
+        dispatch_group_notify(done, readers, ^{ for (NSNumber *f in files) close(f.intValue); (void)missing; });
+    });
 }
 
 static xpc_object_t message(const char *kind, NSString *name) {
@@ -494,7 +596,7 @@ static int port; // of `--serve`
 static int viewer = -1; // its connection
 static dispatch_queue_t sender;
 static CIImage *over; // what covers the picture of the app, in points: the sensors, the signs of a device that folds
-static int64_t latest = -1, encoding = -1, next = -1; // the frames: the last one, the one being sent, and the one after it
+static int64_t latest = -1, encoding, next = -1; // the frames: the last one, how many are being sent, and the one after them
 
 /** The app can draw into the buffer [i] again. */
 static void release(int64_t i) { xpc_object_t r = message("shown", nil); xpc_dictionary_set_int64(r, "index", i); tell(r); }
@@ -521,23 +623,35 @@ static void sendInfo(void) {
     dispatch_async(sender, ^{ sendToViewer(to, 2, json); });
 }
 
-/** Sends the buffer [i], which the app leaves alone meanwhile when it is [held]. */
+/**
+ * Sends the buffer [i], which the app leaves alone meanwhile when it is [held]. A picture takes most of a frame to compress:
+ * two are at once, and leave in their order.
+ */
 static void sendFrame(int64_t i, BOOL held) {
-    static CIContext *context; static CGColorSpaceRef space;
-    if (!context) { context = [CIContext context]; space = CGColorSpaceCreateWithName(kCGColorSpaceSRGB); }
-    encoding = i;
+    static CIContext *context; static CGColorSpaceRef space; static dispatch_queue_t compress;
+    if (!context) {
+        context = [CIContext contextWithOptions:@{kCIContextCacheIntermediates: @NO}]; space = CGColorSpaceCreateWithName(kCGColorSpaceSRGB);
+        compress = dispatch_queue_create("compress", dispatch_queue_attr_make_with_qos_class(DISPATCH_QUEUE_CONCURRENT, QOS_CLASS_USER_INTERACTIVE, 0));
+    }
+    encoding++;
     int to = viewer; NSArray *of = frames; CIImage *cover = over; NSSize size = points;
-    dispatch_async(sender, ^{ @autoreleasepool {
+    __block NSData *jpeg;
+    dispatch_semaphore_t done = dispatch_semaphore_create(0);
+    dispatch_async(compress, ^{ @autoreleasepool {
         IOSurfaceRef s = (__bridge IOSurfaceRef)of[i];
         CGFloat w = IOSurfaceGetWidth(s), h = IOSurfaceGetHeight(s), k = MIN(0.75, 2000 / MAX(w, h));
         CIImage *image = [CIImage imageWithIOSurface:s options:@{kCIImageColorSpace: (__bridge id)space}];
         if (cover) image = [[cover imageByApplyingTransform:CGAffineTransformMakeScale(w / size.width / 3, h / size.height / 3)] imageByCompositingOverImage:image];
         image = [[image imageByApplyingTransform:CGAffineTransformMakeScale(k, k)] imageByCroppingToRect:CGRectMake(0, 0, floor(w * k), floor(h * k))];
-        NSData *jpeg = [context JPEGRepresentationOfImage:image colorSpace:space options:@{(__bridge id)kCGImageDestinationLossyCompressionQuality: @0.8}];
+        jpeg = [context JPEGRepresentationOfImage:image colorSpace:space options:@{(__bridge id)kCGImageDestinationLossyCompressionQuality: @0.8}];
+        dispatch_semaphore_signal(done);
+        dispatch_async(dispatch_get_main_queue(), ^{ if (held && of == frames) release(i); });
+    } });
+    dispatch_async(sender, ^{ @autoreleasepool {
+        dispatch_semaphore_wait(done, DISPATCH_TIME_FOREVER);
         if (jpeg) sendToViewer(to, 1, jpeg);
         dispatch_async(dispatch_get_main_queue(), ^{
-            encoding = -1;
-            if (held && of == frames) release(i);
+            encoding--;
             if (next >= 0) { int64_t n = next; next = -1; sendFrame(n, YES); }
         });
     } });
@@ -547,7 +661,7 @@ static void sendFrame(int64_t i, BOOL held) {
 static void showFrame(int64_t i) {
     latest = i;
     if (viewer < 0) return release(i);
-    if (encoding < 0) return sendFrame(i, YES);
+    if (encoding < 2) return sendFrame(i, YES);
     if (next >= 0) release(next);
     next = i;
 }
@@ -566,7 +680,7 @@ static void drawOver(void) {
     CGImageRef image = CGBitmapContextCreateImage(c);
     over = [CIImage imageWithCGImage:image];
     CGImageRelease(image); CGContextRelease(c); CGColorSpaceRelease(space);
-    if (viewer >= 0 && encoding < 0 && latest >= 0) sendFrame(latest, NO);
+    if (viewer >= 0 && !encoding && latest >= 0) sendFrame(latest, NO);
 }
 
 static void run(NSString *line);
@@ -612,7 +726,7 @@ static void serveScreen(void) {
             dispatch_async(dispatch_get_main_queue(), ^{
                 if (viewer >= 0) shutdown(viewer, SHUT_RDWR);
                 viewer = c; sendInfo();
-                if (encoding < 0 && latest >= 0) sendFrame(latest, NO);
+                if (!encoding && latest >= 0) sendFrame(latest, NO);
             });
             [NSThread detachNewThreadWithBlock:^{
                 FILE *in = fdopen(dup(c), "r"); char *line = NULL; size_t n = 0;
@@ -951,6 +1065,15 @@ static void speak(NSString *language) {
 
 /** The files of the newest iOS runtime of Xcode. */
 static NSString *newestRuntime(void) {
+    // Xcode takes a third of a second to answer: what it said last holds as long as its runtimes are the same.
+    NSString *folder = [NSHomeDirectory() stringByAppendingPathComponent:@".compose-swiftui/simulator"], *file = [folder stringByAppendingPathComponent:@"newest.txt"], *stamp = @"";
+    for (NSString *path in @[@"Images/images.plist", @"Volumes", @"Profiles/Runtimes"]) {
+        struct stat s;
+        BOOL there = !stat([@"/Library/Developer/CoreSimulator/" stringByAppendingString:path].fileSystemRepresentation, &s);
+        stamp = [stamp stringByAppendingFormat:@"%lld ", there ? (long long)s.st_mtimespec.tv_sec : 0];
+    }
+    NSArray<NSString *> *kept = [[NSString stringWithContentsOfFile:file encoding:NSUTF8StringEncoding error:nil] componentsSeparatedByString:@"\n"];
+    if (kept.count == 2 && [kept[0] isEqual:stamp] && [NSFileManager.defaultManager fileExistsAtPath:kept[1]]) return kept[1];
     NSTask *list = [NSTask new]; NSPipe *out = [NSPipe pipe];
     list.executableURL = [NSURL fileURLWithPath:@"/usr/bin/xcrun"]; list.arguments = @[@"simctl", @"list", @"runtimes", @"-j"];
     list.standardOutput = out; list.standardInput = NSFileHandle.fileHandleWithNullDevice;
@@ -959,6 +1082,10 @@ static NSString *newestRuntime(void) {
     NSDictionary *best;
     for (NSDictionary *r in json.length ? [NSJSONSerialization JSONObjectWithData:json options:0 error:nil][@"runtimes"] : @[])
         if ([r[@"platform"] isEqual:@"iOS"] && [r[@"isAvailable"] boolValue] && r[@"runtimeRoot"] && (!best || [r[@"version"] compare:best[@"version"] options:NSNumericSearch] == NSOrderedDescending)) best = r;
+    if (best) {
+        [NSFileManager.defaultManager createDirectoryAtPath:folder withIntermediateDirectories:YES attributes:nil error:nil];
+        [[NSString stringWithFormat:@"%@\n%@", stamp, best[@"runtimeRoot"]] writeToFile:file atomically:YES encoding:NSUTF8StringEncoding error:nil];
+    }
     return best[@"runtimeRoot"];
 }
 
@@ -1055,7 +1182,10 @@ int main(int argc, const char **argv) {
             dispatch_source_set_event_handler(s, ^{ quit(0); });
             dispatch_resume(s); CFBridgingRetain(s);
         }
+        readAhead();
         serve();
+        // Every app asks for these two at its start: they start with it.
+        dispatch_async(broker, ^{ for (NSString *name in @[@"com.apple.cfprefsd.daemon", @"com.apple.MTLCompilerService"]) begin(programs()[name]); });
         if (port) { makeScreen(title); serveScreen(); }
         else if (!headless) openWindow(title, place);
         pid_t pid = launch(@[program]);

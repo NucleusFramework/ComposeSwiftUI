@@ -160,6 +160,27 @@ private final class AppKitSurface: PreviewSurface {
         return rep.cgImage
     }
 
+    private var looks = PreviewLooks(count: 0, same: 0, changes: 0)
+    private var seen: CFData?
+
+    func look() -> PreviewLooks {
+        let now = snapshot(scale: 0.25, afterScreenUpdates: true)?.dataProvider?.data
+        let same = now != nil && seen != nil && CFEqual(now, seen)
+        seen = now
+        looks.count += 1
+        looks.same = same ? looks.same + 1 : 0
+        if !same { looks.changes += 1 }
+        return looks
+    }
+
+    func image(_ then: @escaping @Sendable (CGImage?) -> Void) {
+        let image = snapshot(scale: scale, afterScreenUpdates: true)
+        DispatchQueue.global(qos: .userInitiated).async { then(image) }
+    }
+
+    /// The WindowServer doesn't say whether a window changed: whoever asks compares the images.
+    func follow(scale: CGFloat, force: Bool, _ then: @escaping @Sendable (CGImage?) -> Void) { then(snapshot(scale: scale, afterScreenUpdates: false)) }
+
     func close() {
         window.orderOut(nil)
         window.contentView = nil

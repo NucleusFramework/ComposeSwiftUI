@@ -16,6 +16,7 @@ import com.intellij.ui.JBColor
 import com.intellij.ui.components.JBLabel
 import com.intellij.util.ui.JBUI
 import com.intellij.util.ui.UIUtil
+import dev.nucleusframework.composeswiftui.simulator.LatestFrame
 import java.awt.BasicStroke
 import java.awt.BorderLayout
 import java.awt.Graphics
@@ -143,6 +144,14 @@ class InteractivePreview(
     /** Reads the stream until it ends; false when it ended before its first byte. */
     private fun read(input: DataInputStream): Boolean {
         var started = false
+        val frames = LatestFrame("live-preview-frames", { ImageIO.read(ByteArrayInputStream(it)) }) { frame ->
+            onEdt {
+                screen.frame = frame
+                if (recording && recorded.size < MAX_RECORDED) recorded += System.nanoTime() to frame
+                if (screen.frames == 0) status.text = "Live · first frame in ${(System.nanoTime() - startedAt) / 1_000_000} ms"
+                screen.frames++
+            }
+        }
         try {
             while (true) {
                 val type = input.readUnsignedByte()
@@ -152,19 +161,14 @@ class InteractivePreview(
                 }
                 val payload = ByteArray(input.readInt()).also(input::readFully)
                 when (type) {
-                    1 -> ImageIO.read(ByteArrayInputStream(payload))?.let { frame ->
-                        onEdt {
-                            screen.frame = frame
-                            if (recording && recorded.size < MAX_RECORDED) recorded += System.nanoTime() to frame
-                            if (screen.frames == 0) status.text = "Live · first frame in ${(System.nanoTime() - startedAt) / 1_000_000} ms"
-                            screen.frames++
-                        }
-                    }
+                    1 -> frames.offer(payload)
                     2 -> message(JsonParser.parseString(String(payload)).asJsonObject)
                 }
             }
         } catch (_: Exception) {
             if (started) onEdt { if (socket != null) status.text = "Disconnected" }
+        } finally {
+            frames.close()
         }
         return started
     }

@@ -58,7 +58,7 @@ object OwnSimulator {
         val hash = MessageDigest.getInstance("SHA-256").digest(sources.values.joinToString("").toByteArray()).joinToString("") { "%02x".format(it) }.take(16)
         val find = """
             [[ ${'$'}(uname -m) == arm64 ]] || { echo "This simulator needs a Mac with Apple silicon"; exit 1; }
-            dir=~/.compose-swiftui/simulator/$hash-${'$'}(xcodebuild -version </dev/null | shasum | cut -c1-8)
+            dir=~/.compose-swiftui/simulator/$hash-${'$'}(shasum <"${'$'}(xcode-select -p)/../version.plist" 2>/dev/null | cut -c1-8)
             [[ -d ${'$'}dir ]] && { echo "ready ${'$'}dir"; exit 0; }
         """.trimIndent()
         fun ready(output: String) = output.lines().lastOrNull { it.startsWith("ready ") }?.removePrefix("ready ")?.trim()

@@ -20,12 +20,19 @@
   be deleted (`xcrun simctl delete "Compose SwiftUI Previews"`). They need a Mac with Apple silicon; previews on the Mac still
   render on an Intel one. `device` and `previewDevice` take any device of Xcode by name, without a simulator of it, and the
   default is `iPhone 17`. Previews are in the language of the Mac when they set no `locale`.
+- **Previews are faster.** Many are composed at once, each is captured as soon as it is still, and two or three processes
+  share a large set. On a Mac mini M4, the 76 previews of the gallery take less than 3 s once the preview host runs, and
+  the host starts in half a second.
+- The preview host only has the integrations listed in `composeSwiftUI { integrations.set(…) }`, like the app.
+- A live preview and the simulator send nothing while the screen is still, and the IDE plugin and the standalone app
+  skip the frames they have no time to show instead of falling behind.
 
 ### Fixed
 
 - `Modifier.bold()`, `italic()`, `underline()` and `strikethrough()` after a view modifier (`.font(…).bold()` on a `Text`)
   take effect instead of being ignored.
 - Previews of a module that depends on other modules have the Compose resources of those modules.
+- Previews that use a declared integration (a map, a chart…) draw it instead of "No native view".
 - A preview whose composition fails reports its error instead of a blank image, and one that loads images is captured
   after they are drawn.
 

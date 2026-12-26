@@ -249,6 +249,7 @@ class ComposeSwiftUIPlugin : Plugin<Project> {
             task.macLinkerOpts.set(macFramework.map { if (it.isStatic) it.linkerOpts else emptyList() }.orElse(emptyList()))
             task.manifestFile.set(previews.flatMap { it.manifestFile })
             task.device.set(extension.previewDevice)
+            task.integrations.set(extension.integrations)
             // Set by the IDE plugin: the previews of the open file, or one preview to run interactively.
             task.previewFilter.set(
                 project.providers.gradleProperty("composeSwiftUI.previews")

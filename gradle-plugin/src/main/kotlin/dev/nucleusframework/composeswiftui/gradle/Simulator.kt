@@ -158,14 +158,13 @@ internal class MacSimulator private constructor(private val runtime: String, pri
             if (!System.getProperty("os.name").startsWith("Mac")) throw GradleException("Compose SwiftUI: the simulator only runs on a Mac")
             if (System.getProperty("os.arch") != "aarch64") throw GradleException("Compose SwiftUI: the simulator needs a Mac with Apple silicon")
             val shared = File(System.getProperty("user.home"), ".compose-swiftui/simulator").apply { mkdirs() }
-            val runtime = runtimeRoot(runTool(shared, "xcrun", "simctl", "list", "runtimes", "-j"))
-                ?: throw GradleException("Compose SwiftUI: Xcode has no iOS simulator runtime. Install one in Xcode > Settings > Components.")
+            val (runtime, xcode) = runtimeAndXcode(shared)
             val sources = SOURCES.associateWith { name ->
                 MacSimulator::class.java.classLoader.getResourceAsStream("$RESOURCES/$name")!!.use { it.readBytes() }
             }
             val digest = MessageDigest.getInstance("SHA-256")
             sources.values.forEach(digest::update)
-            digest.update(runTool(shared, "xcodebuild", "-version").toByteArray())
+            digest.update(xcode.toByteArray())
             val directory = shared.resolve(digest.digest().joinToString("") { "%02x".format(it) }.take(16))
             val host = directory.resolve("SimulatorHost")
             val library = directory.resolve("SimulatorDevice.dylib")
@@ -178,6 +177,27 @@ internal class MacSimulator private constructor(private val runtime: String, pri
                 }
             }
             return MacSimulator(runtime, host, library)
+        }
+
+        /**
+         * The files of the runtime and the version of Xcode. Asking for them takes half a second: the answer is kept as long as
+         * neither Xcode nor its runtimes change.
+         */
+        private fun runtimeAndXcode(shared: File): Pair<String, String> {
+            val simulators = File("/Library/Developer/CoreSimulator")
+            val xcode = System.getenv("DEVELOPER_DIR")?.let(::File) ?: File("/var/db/xcode_select_link")
+            val stamp = listOf(xcode.resolve("../version.plist"), simulators.resolve("Images/images.plist"), simulators.resolve("Volumes"), simulators.resolve("Profiles/Runtimes"))
+                .joinToString(";") { file -> "${runCatching { file.canonicalPath }.getOrDefault(file.path)}:${file.lastModified()}" }
+            val kept = shared.resolve("runtime.txt")
+            val lines = runCatching { kept.readLines() }.getOrDefault(emptyList())
+            if (lines.size == 3 && lines[0] == stamp && File(lines[1]).isDirectory) return lines[1] to lines[2]
+            val runtime = runtimeRoot(runTool(shared, "xcrun", "simctl", "list", "runtimes", "-j"))
+                ?: throw GradleException("Compose SwiftUI: Xcode has no iOS simulator runtime. Install one in Xcode > Settings > Components.")
+            val version = runTool(shared, "xcodebuild", "-version").trim().replace("\n", " ")
+            // In one move: several builds can write it at once.
+            val new = File.createTempFile("runtime", null, shared).apply { writeText("$stamp\n$runtime\n$version\n") }
+            java.nio.file.Files.move(new.toPath(), kept.toPath(), java.nio.file.StandardCopyOption.REPLACE_EXISTING, java.nio.file.StandardCopyOption.ATOMIC_MOVE)
+            return runtime to version
         }
 
         private fun compile(directory: File, sources: Map<String, ByteArray>, host: File, library: File) {

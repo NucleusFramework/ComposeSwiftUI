@@ -309,7 +309,8 @@ class RemoteOwnSimulatorTest : BasePlatformTestCase() {
             val screen = panel.screenComponent
             screen.setSize(520, 1000)
             val shot = { name: String -> snapshot(screen, File(System.getProperty("csui.e2e.dump") ?: System.getProperty("java.io.tmpdir"), "own-$name.png")) }
-            waitFor(30_000) { panel.hasFrame }
+            // The panel may have been showing a booted simulator of Xcode until then.
+            waitFor(30_000) { panel.hasFrame && panel.statusText == device.name }
             assertTrue("the screen is shown: ${panel.statusText}", panel.hasFrame)
             assertEquals(device.name, panel.statusText)
             settle(3000)

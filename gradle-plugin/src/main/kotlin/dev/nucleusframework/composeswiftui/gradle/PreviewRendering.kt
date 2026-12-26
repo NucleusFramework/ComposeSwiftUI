@@ -26,6 +26,7 @@ import java.security.MessageDigest
 import java.util.concurrent.Callable
 import java.util.concurrent.Executors
 import java.util.concurrent.TimeUnit
+import java.util.concurrent.atomic.AtomicBoolean
 
 /** The Swift renderer sources embedded in the plugin jar by the `embedSwiftRenderer` build task. */
 internal object RendererResources {
@@ -144,6 +145,10 @@ abstract class RenderComposeSwiftUIPreviewsTask : DefaultTask() {
     @get:Optional
     abstract val interactivePreview: Property<String>
 
+    /** The integrations of `composeSwiftUI { integrations }`, which the previews can use. */
+    @get:Input
+    abstract val integrations: ListProperty<String>
+
     /** Longest wait for a preview that keeps changing (an endless animation) before it is snapshotted. */
     @get:Input
     abstract val settleMilliseconds: Property<Int>
@@ -213,7 +218,10 @@ abstract class RenderComposeSwiftUIPreviewsTask : DefaultTask() {
         } finally {
             pool.shutdown()
         }
-        writeResults(out, manifest, jobs.map { it.id }.toSet(), results)
+        // In the order of the manifest: they come as they are done.
+        val places = jobs.withIndex().associate { (i, job) -> job.key to i }
+        val ordered = results.sortedWith(compareBy({ places[(it["key"] as String).substringBefore('#')] }, { (it["key"] as String).substringAfter('#', "0").toIntOrNull() }))
+        writeResults(out, manifest, jobs.map { it.id }.toSet(), ordered)
         val report = timed("report") { writeReport(out, results) }
 
         val failed = results.count { it["error"] != null }
@@ -237,7 +245,7 @@ abstract class RenderComposeSwiftUIPreviewsTask : DefaultTask() {
         val keys = results.map { it["key"] }.toSet()
         val ordered = previousResults(out).filter { it["key"] in keys }
         val firstImage = ordered.firstOrNull { it["file"] != null }?.get("key")
-        val sections = ordered.map { result ->
+        val sections = ordered.parallelStream().map { result ->
             val key = result["key"] as String
             val image = (result["file"] as? String)?.let(out::resolve)?.takeIf { it.isFile }
             val analysis = image?.let {
@@ -257,7 +265,7 @@ abstract class RenderComposeSwiftUIPreviewsTask : DefaultTask() {
                     .getOrNull()
             }
             PreviewReport.markdown(result["title"] as? String ?: key, key, image, result["error"] as? String, analysis)
-        }
+        }.toList()
         return out.resolve(REPORT_FILE_NAME).apply {
             writeText("# Compose SwiftUI previews\n\n" + sections.joinToString(""))
         }
@@ -294,18 +302,23 @@ abstract class RenderComposeSwiftUIPreviewsTask : DefaultTask() {
     /**
      * Renders [jobs] on the host [id] (its device is named [deviceName] by the previews) and returns one result per rendered
      * image or failed preview. A crash (a Kotlin exception in a preview) ends the app: the previews it was composing
-     * are rendered again one at a time, so only the culprit fails, with the end of the app's output as its error.
+     * are rendered again one at a time, the last one first, so only the culprit fails, with the end of the app's output
+     * as its error.
      */
     private fun renderOn(deviceName: String, id: String, jobs: List<Job>, app: File, work: File, out: File): List<Map<String, Any?>> {
         val results = ArrayList<Map<String, Any?>>()
         // Previews that crashed last time likely crash again: alone and first, so only they cost a relaunch.
-        val crashed = previousResults(out).filter { it["crashed"] == true }.map { it["key"] as String }.toSet()
-        var suspects = jobs.filter { job -> crashed.any { it.substringBefore('#') == job.key } }
-        var pending = jobs - suspects.toSet()
+        val previous = previousResults(out)
+        val crashed = previous.filter { it["crashed"] == true }.map { (it["key"] as String).substringBefore('#') }.toSet()
+        // The ones that never stand still take the longest: first, for the others to fill the time.
+        val endless = previous.filter { (it["milliseconds"] as? Number)?.toInt().let { ms -> ms != null && ms >= settleMilliseconds.get() } }
+            .map { (it["key"] as String).substringBefore('#') }.toSet()
+        var suspects = jobs.filter { it.key in crashed }
+        var pending = (jobs - suspects.toSet()).sortedBy { it.key !in endless }
         while (pending.isNotEmpty() || suspects.isNotEmpty()) {
             val isolating = suspects.isNotEmpty()
             val batch = if (isolating) suspects else pending
-            val run = timed("render ${batch.size} preview(s)") { launch(id, app, batch, if (isolating) 1 else BATCH_SIZE, out, work) }
+            val run = timed("render ${batch.size} preview(s)") { if (isolating) launch(id, app, batch, 1, out, work) else share(id, app, batch, out, work) }
             val begun = run.begun.map { it.substringBefore('#') }.toSet()
             val doneUnits = run.done.map { it["key"] as String }.toSet()
             // A job is unfinished when one of its units (parameter values) began and never ended.
@@ -320,14 +333,19 @@ abstract class RenderComposeSwiftUIPreviewsTask : DefaultTask() {
                 val culprit = batch.firstOrNull { it.key in unfinished }
                     ?: throw GradleException("Compose SwiftUI: the preview host stopped unexpectedly:\n${run.output.takeLast(4000)}")
                 val error = if (run.stalled) {
-                    "The preview didn't finish within $STALL_SECONDS s: it blocks the main thread (an endless loop?)"
+                    "The preview didn't finish within $ALONE_STALL_SECONDS s: it blocks the main thread (an endless loop?)"
                 } else {
                     crashMessage(run.output)
                 }
                 results += mapOf("key" to culprit.key, "id" to culprit.id, "error" to error, "crashed" to true)
-                suspects = batch.filter { it.key !in begun || (it.key in unfinished && it !== culprit) }
+                // Found: the others are innocent until the next crash, except the ones that crashed last time.
+                val left = batch.filter { it.key !in begun || (it.key in unfinished && it !== culprit) }
+                suspects = left.filter { it.key in crashed }
+                pending = left - suspects.toSet() + pending
             } else {
-                suspects = batch.filter { it.key in unfinished }
+                // The last one begun is the likely culprit: a preview that crashes does it as it is composed.
+                val last = run.begun.map { it.substringBefore('#') }.lastOrNull { it in unfinished }
+                suspects = batch.filter { it.key in unfinished }.sortedBy { it.key != last }
                 if (suspects.isEmpty()) {
                     throw GradleException("Compose SwiftUI: the preview host stopped unexpectedly:\n${run.output.takeLast(4000)}")
                 }
@@ -349,17 +367,64 @@ abstract class RenderComposeSwiftUIPreviewsTask : DefaultTask() {
     )
 
     /**
-     * Renders [jobs] with the host [id], which runs [app]: sends the request to the running host when it is the current build,
-     * otherwise (re)launches it first. Follows the response until `CSUI-END`, or until the app dies (a crash).
+     * Renders [jobs] on the host [id] and, when there are many, on others of the same device: SwiftUI lays out on the main
+     * thread, one processor for each app. They take the previews one by one, so one that is still starting takes fewer, or
+     * none: it is not waited for.
      */
-    private fun launch(id: String, app: File, jobs: List<Job>, batchSize: Int, out: File, work: File): Run =
+    private fun share(id: String, app: File, jobs: List<Job>, out: File, work: File): Run {
+        val count = hostCount(jobs.size, Runtime.getRuntime().availableProcessors())
+        if (count == 1) return launch(id, app, jobs, BATCH_SIZE, out, work)
+        val claims = java.nio.file.Files.createTempDirectory(work.toPath(), "claims-").toFile()
+        val allTaken = AtomicBoolean()
+        val pool = Executors.newFixedThreadPool(count)
+        try {
+            val runs = (1..count).map { number ->
+                val name = if (number == 1) id else "$id$SHARER$number"
+                pool.submit(Callable {
+                    val run = try {
+                        launch(name, app, jobs, SHARED_BATCH_SIZE, out, work, claims) { allTaken.get() }
+                    } catch (e: HostNotStarted) {
+                        if (number == 1) throw e
+                        logger.info("Compose SwiftUI: going on without $name", e)
+                        Run(completed = true, begun = emptyList(), done = emptyList(), errors = emptyList(), output = "")
+                    }
+                    // A host only ends when there is nothing left to take.
+                    if (run.completed && run.output.isNotEmpty()) allTaken.set(true)
+                    run
+                })
+            }.map { it.get() }
+            val failed = runs.filter { !it.completed }
+            return Run(
+                completed = failed.isEmpty(),
+                begun = (runs - failed.toSet() + failed).flatMap { it.begun },
+                done = runs.flatMap { it.done },
+                errors = runs.flatMap { it.errors },
+                output = failed.joinToString("\n") { it.output },
+                stalled = failed.any { it.stalled },
+            )
+        } catch (e: java.util.concurrent.ExecutionException) {
+            throw e.cause ?: e
+        } finally {
+            pool.shutdownNow()
+            claims.deleteRecursively()
+        }
+    }
+
+    private class HostNotStarted(message: String) : GradleException(message)
+
+    /**
+     * Renders [jobs] with the host [id], which runs [app]: sends the request to the running host when it is the current build,
+     * otherwise (re)launches it first. Follows the response until `CSUI-END`, or until the app dies (a crash). With [claims],
+     * the host only takes the previews no other has taken, and is left alone once there are none ([allTaken]).
+     */
+    private fun launch(id: String, app: File, jobs: List<Job>, batchSize: Int, out: File, work: File, claims: File? = null, allTaken: () -> Boolean = { false }): Run =
         // One request at a time per host, with the IDE's (live literals): the host only reads the latest one.
         java.io.RandomAccessFile(work.resolve("request-$id.lock"), "rw").channel.use { channel ->
-            channel.lock().use { request(id, app, jobs, batchSize, out, work) }
+            channel.lock().use { request(id, app, jobs, batchSize, out, work, claims, allTaken) }
         }
 
     @Suppress("UNCHECKED_CAST")
-    private fun request(id: String, app: File, jobs: List<Job>, batchSize: Int, out: File, work: File): Run {
+    private fun request(id: String, app: File, jobs: List<Job>, batchSize: Int, out: File, work: File, claims: File?, allTaken: () -> Boolean): Run {
         val seq = System.currentTimeMillis() * 1000 + (System.nanoTime() / 1000) % 1000
         val response = work.resolve("response-$id.log").apply { delete() }
         val request = work.resolve("request-$id.json")
@@ -380,22 +445,32 @@ abstract class RenderComposeSwiftUIPreviewsTask : DefaultTask() {
                     "batchSize" to batchSize,
                     "settleMilliseconds" to settleMilliseconds.get(),
                     "interactive" to false,
+                    "claims" to claims?.path,
                 ),
             ),
         )
         java.nio.file.Files.move(tmp.toPath(), request.toPath(), java.nio.file.StandardCopyOption.REPLACE_EXISTING, java.nio.file.StandardCopyOption.ATOMIC_MOVE)
 
+        val nothing = Run(completed = true, begun = emptyList(), done = emptyList(), errors = emptyList(), output = "")
         if (pid == null) {
-            stopHost(id, work)
             val log = work.resolve("host-$id.log")
-            val process = start(id, app, work, mapOf("COMPOSE_SWIFTUI_PREVIEW_REQUEST" to request.path, "COMPOSE_SWIFTUI_PREVIEW_STATE" to state.path), log)
-            build.writeText(bundleKey)
+            // One that the last render didn't wait for can still be on its way.
+            var process = starting(id, work)?.takeIf { build.exists() && build.readText() == bundleKey }
+            if (process == null) {
+                stopHost(id, work)
+                val idle = if (SHARER in id) mapOf("COMPOSE_SWIFTUI_PREVIEW_IDLE" to "$SHARER_IDLE_SECONDS") else emptyMap()
+                process = start(id, app, work, mapOf("COMPOSE_SWIFTUI_PREVIEW_REQUEST" to request.path, "COMPOSE_SWIFTUI_PREVIEW_STATE" to state.path) + idle, log).toHandle()
+                build.writeText(bundleKey)
+                startingFile(id, work).writeText("${process.pid()}")
+            }
             val deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(60)
             while (pid == null && System.nanoTime() < deadline && process.isAlive) {
-                Thread.sleep(20)
+                if (allTaken()) return nothing
+                Thread.sleep(POLL_MILLISECONDS)
                 pid = hostPid(state)
             }
-            pid ?: throw GradleException("Compose SwiftUI: the preview host didn't start:\n${runCatching { log.readText() }.getOrDefault("").takeLast(4000)}")
+            startingFile(id, work).delete()
+            pid ?: throw HostNotStarted("Compose SwiftUI: the preview host didn't start:\n${runCatching { log.readText() }.getOrDefault("").takeLast(4000)}")
             logger.info("Compose SwiftUI: host launched in ${(System.nanoTime() - started) / 1_000_000} ms")
         }
 
@@ -439,14 +514,16 @@ abstract class RenderComposeSwiftUIPreviewsTask : DefaultTask() {
         while (!completed) {
             drain()
             if (completed) break
+            if (output.isEmpty() && allTaken()) return nothing
             if (!isAlive(pid)) {
                 Thread.sleep(100)
                 drain()
                 break
             }
             // A preview blocking the main thread: killed, then found like a crash.
-            if (System.nanoTime() - progressAt > TimeUnit.SECONDS.toNanos(STALL_SECONDS)) {
-                logger.warn("Compose SwiftUI: no progress for $STALL_SECONDS s: stopping the preview host")
+            val patience = if (batchSize == 1) ALONE_STALL_SECONDS else STALL_SECONDS
+            if (System.nanoTime() - progressAt > TimeUnit.SECONDS.toNanos(patience)) {
+                logger.warn("Compose SwiftUI: no progress for $patience s: stopping the preview host")
                 stopHost(id, work)
                 stalled = true
                 drain()
@@ -455,7 +532,7 @@ abstract class RenderComposeSwiftUIPreviewsTask : DefaultTask() {
             if (System.nanoTime() > deadline) {
                 throw GradleException("Compose SwiftUI: rendering timed out after $LAUNCH_TIMEOUT_MINUTES minutes (a preview blocks the main thread?)")
             }
-            Thread.sleep(15)
+            Thread.sleep(POLL_MILLISECONDS)
         }
         if (partial.isNotEmpty()) output.appendLine(partial)
         logger.info("Compose SwiftUI: host rendered in ${(System.nanoTime() - started) / 1_000_000} ms")
@@ -474,8 +551,8 @@ abstract class RenderComposeSwiftUIPreviewsTask : DefaultTask() {
         val command = if (mac) {
             listOf(app.resolve("Contents/MacOS/$HOST_NAME").path)
         } else {
-            timed("simulator") { MacSimulator.install() }.command(app, MacSimulator.device(id)) + listOf("--data", work.resolve("data/$id").path) + environment.flatMap { (k, v) -> listOf("--env", "$k=$v") } +
-                if (window) emptyList() else listOf("--headless")
+            timed("simulator") { MacSimulator.install() }.command(app, MacSimulator.device(id.substringBefore(SHARER))) + listOf("--data", work.resolve("data/$id").path) + environment.flatMap { (k, v) -> listOf("--env", "$k=$v") } +
+                if (window) emptyList() else listOf("--headless", "--env", "COMPOSE_SWIFTUI_SIMULATOR_OFFSCREEN=1")
         }
         return ProcessBuilder(command)
             .redirectInput(ProcessBuilder.Redirect.from(File("/dev/null")))
@@ -490,6 +567,17 @@ abstract class RenderComposeSwiftUIPreviewsTask : DefaultTask() {
         val state = work.resolve("host-$id.json")
         hostPid(state)?.let { pid -> ProcessHandle.of(pid).ifPresent { it.destroyForcibly(); it.onExit().get(5, TimeUnit.SECONDS) } }
         state.delete()
+        starting(id, work)?.destroy()
+        startingFile(id, work).delete()
+    }
+
+    private fun startingFile(id: String, work: File) = work.resolve("host-$id.starting")
+
+    /** The process of the host [id] that has been started and is not up yet. */
+    private fun starting(id: String, work: File): ProcessHandle? {
+        val pid = runCatching { startingFile(id, work).readText().trim().toLong() }.getOrNull() ?: return null
+        // The number can be another program's since.
+        return ProcessHandle.of(pid).orElse(null)?.takeIf { it.isAlive && it.info().command().orElse("").substringAfterLast('/') in setOf("SimulatorHost", HOST_NAME) }
     }
 
     private fun hostPid(state: File): Long? =
@@ -505,7 +593,7 @@ abstract class RenderComposeSwiftUIPreviewsTask : DefaultTask() {
     /** The host of the previews of the device [name] (null: the default one), in the names of its files and for the IDE. */
     private fun hostId(name: String?) = if (platformOf(name.orEmpty()) == HostPlatform.MAC) MAC_HOST else fileName(MacSimulator.device(name ?: device.orNull))
 
-    private fun hostPlatform(id: String) = if (id == MAC_HOST) HostPlatform.MAC else HostPlatform.IOS
+    private fun hostPlatform(id: String) = if (id.substringBefore(SHARER) == MAC_HOST) HostPlatform.MAC else HostPlatform.IOS
 
     private fun hasFramework(platform: HostPlatform) = when (platform) {
         HostPlatform.IOS -> frameworkDirectory.isPresent
@@ -644,7 +732,10 @@ abstract class RenderComposeSwiftUIPreviewsTask : DefaultTask() {
         // The host's Swift code only uses the renderer, the runtime classes and `ComposeSwiftUIPreviews.host`, whose
         // ObjC names only change with the library version: compile it once, not on every change to the app's API.
         val sources = buildList {
-            RendererResources.files().forEach { add(it to RendererResources.read(it)) }
+            // The frameworks of the others would only make the app slower to compile and to start.
+            val listed = RendererResources.files().filter { it.startsWith(INTEGRATIONS) && it.removePrefix(INTEGRATIONS).removeSuffix(".swift") in integrations.get() }
+            RendererResources.files().filter { (!it.startsWith(INTEGRATIONS) || it in listed) && it != IntegrationsRegistration.FILE }.forEach { add(it to RendererResources.read(it)) }
+            add(IntegrationsRegistration.FILE to IntegrationsRegistration.swift(listed.map { it.removePrefix(INTEGRATIONS).removeSuffix(".swift") to RendererResources.read(it).decodeToString() }).toByteArray())
             add("KotlinModule.swift" to "@_exported import ${inputs.name}\n".toByteArray())
             RendererResources.previewHost().forEach { (name, text) -> add(name to text.toByteArray()) }
         }
@@ -683,8 +774,8 @@ abstract class RenderComposeSwiftUIPreviewsTask : DefaultTask() {
         if (executable.exists() && bundleStamp.exists() && bundleStamp.readText() == bundleKey) return app
 
         // The hosts run from this bundle: never change it under them.
-        work.listFiles { file -> file.name.startsWith("host-") && file.extension == "json" }.orEmpty()
-            .map { it.name.removePrefix("host-").removeSuffix(".json") }
+        work.listFiles { file -> file.name.startsWith("host-") && file.extension in setOf("json", "starting") }.orEmpty()
+            .map { it.name.removePrefix("host-").substringBeforeLast('.') }.distinct()
             .filter { hostPlatform(it) == platform }
             .forEach { stopHost(it, work) }
         if (!executable.exists() || !linkStamp.exists() || linkStamp.readText() != linkKey) {
@@ -813,12 +904,30 @@ abstract class RenderComposeSwiftUIPreviewsTask : DefaultTask() {
         const val MAC_HOST = "mac"
         const val BUNDLE_ID = "dev.nucleusframework.composeswiftui.previewhost"
 
-        /** Previews composed at once, each in its own window. */
-        const val BATCH_SIZE = 8
+        private const val INTEGRATIONS = "integrations/"
+
+        /** Previews composed at once by a host, each in its own window; and by each of several. */
+        const val BATCH_SIZE = 24
+        const val SHARED_BATCH_SIZE = 12
+
+        /** Between the name of a host and the number of another one that shares its previews: `iPhone-17_2`. */
+        const val SHARER = "_"
+        const val SHARER_IDLE_SECONDS = 5 * 60
+        const val POLL_MILLISECONDS = 5L
+
+        /**
+         * How many hosts render [previews]: each has its own main thread to lay them out, and takes about 200 MB. Beyond three
+         * there is little left to gain, and the Mac is also used for something else.
+         */
+        fun hostCount(previews: Int, processors: Int) = (previews / 12).coerceAtMost(processors / 3).coerceIn(1, 3)
+
         const val LAUNCH_TIMEOUT_MINUTES = 5L
 
         /** Longest time without a rendered preview before the host is considered blocked. */
         const val STALL_SECONDS = 30L
+
+        /** The same for a suspect rendered alone. */
+        const val ALONE_STALL_SECONDS = 10L
         fun infoPlist(bundleId: String) = """
             |<?xml version="1.0" encoding="UTF-8"?>
             |<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
