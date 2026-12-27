@@ -22,7 +22,7 @@ dependencies {
     // Lets the plugin apply the Compose compiler plugin for the user.
     implementation(libs.compose.compiler.gradle.plugin)
     // The protocols of T3 Code and agent-device.
-    implementation("com.google.code.gson:gson:2.13.1")
+    implementation("com.google.code.gson:gson:2.15.0")
     testImplementation(kotlin("test"))
 }
 

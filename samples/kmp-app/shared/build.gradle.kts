@@ -21,7 +21,7 @@ kotlin {
             implementation("org.jetbrains.compose.components:components-resources:1.13.0")
         }
         iosMain.dependencies {
-            implementation("androidx.navigation3:navigation3-runtime:1.3.0-alpha06")
+            implementation("androidx.navigation3:navigation3-runtime:1.3.0-alpha07")
             implementation("org.jetbrains.compose.foundation:foundation:1.13.0")
         }
     }
